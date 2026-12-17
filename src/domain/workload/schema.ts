@@ -40,13 +40,14 @@ export const QUALITY_LABELS: Record<(typeof QUALITY_REQUIREMENTS)[number], strin
 };
 
 /**
- * Numeric-or-numeric-string coercion: accepts real numbers and the strings a
- * <input type="number"> produces, normalises to number, and rejects
- * NaN/Infinity, out-of-range values and non-integers where flagged.
- * Empty strings are treated as "missing" so required fields fail cleanly.
+ * Numeric-or-numeric-string coercion: accepts real numbers (persisted state)
+ * and the strings a <input> produces (live drafts), normalises to number,
+ * and rejects NaN/Infinity, out-of-range values, non-integers where flagged,
+ * and blank input. Blank strings fail with a "required" message; an
+ * explicitly entered "0" is valid and stays 0.
  */
 function numeric(opts: { min?: number; max?: number; integer?: boolean }) {
-  const checked = z
+  const range = z
     .number()
     .refine(Number.isFinite, "Must be a finite number")
     .min(opts.min ?? 0, {
@@ -55,19 +56,17 @@ function numeric(opts: { min?: number; max?: number; integer?: boolean }) {
     .max(opts.max ?? Number.MAX_SAFE_INTEGER, {
       message: `Must be at most ${opts.max ?? Number.MAX_SAFE_INTEGER}`,
     });
-  const final = opts.integer
-    ? checked.refine(Number.isInteger, "Must be a whole number")
-    : checked;
-  return z.preprocess(
-    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
-    z.union([
-      final,
-      z
-        .string()
-        .regex(/^\s*[+-]?\d+(?:[.,]\d+)?\s*$/, "Numbers only")
-        .transform((s) => Number(s.trim().replace(",", "."))),
-    ]).pipe(final),
-  );
+  const integer = opts.integer
+    ? range.refine(Number.isInteger, "Must be a whole number")
+    : range;
+  const fromString = z
+    .string()
+    .refine((s) => s.trim() !== "", "Required — enter a number (0 is valid)")
+    .regex(/^\s*[+-]?\d+(?:[.,]\d+)?\s*$/, "Numbers only")
+    .transform((s) => Number(s.trim().replace(",", ".")));
+  // Re-check the coerced value against the same range so "500" for a 0–100
+  // percentage field still fails on range, not on shape.
+  return z.union([integer, fromString]).pipe(integer);
 }
 
 const percent = numeric({ min: 0, max: 100 });
@@ -161,20 +160,9 @@ export const aiDraftLineSchema = z.object({
 
 export type AiDraftLine = z.infer<typeof aiDraftLineSchema>;
 
-export function newLineId(): string {
-  // Math.random() is SSR-safe (no Date.now() which causes Next.js prerender error).
-  let seq = 0;
-  return "line-" + (seq++).toString(36) + "-" + Math.random().toString(36).slice(2, 7);
-}
-
-export const EMPTY_LINE: Omit<WorkloadLine, "id"> = {
-  provider: "openai",
-  model: "gpt-5.2",
-  monthlyRequests: 0,
-  inputTokensPerRequest: 0,
-  outputTokensPerRequest: 0,
-  taskType: "chat",
-  qualityRequirement: "good_enough",
-  repeatedInputPrefixPct: 0,
-  batchEligiblePct: 0,
-};
+/**
+ * The validated calculation input: a workload line with real numbers, ready
+ * for the cost engine. The editable draft shape (LineDraft) is separate and
+ * lives in ./drafts.ts.
+ */
+export type WorkloadLineInput = z.input<typeof workloadLineSchema>;

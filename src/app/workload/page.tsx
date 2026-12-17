@@ -2,7 +2,7 @@
 
 /* eslint-disable react-hooks/set-state-in-effect */
 
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { LineEditorCard } from "@/components/workload/line-editor-card";
 import { Badge, Card } from "@/components/workload/field";
@@ -13,73 +13,92 @@ import {
   type LineDraft,
 } from "@/components/workload/drafts";
 import {
-  createLocalStorageAdapter,
-  loadWorkload,
-  saveWorkload,
   clearWorkload,
+  createLocalStorageAdapter,
+  loadDrafts,
+  loadSavedDocument,
+  saveDocument,
+  saveDrafts,
 } from "@/domain/workload/persistence";
-import { workloadDocumentSchema, type WorkloadLine } from "@/domain/workload/schema";
+import { coerceDraftsToLines } from "@/domain/workload/drafts-schema";
 
-function draftNumbers(draft: LineDraft): Partial<WorkloadLine> {
-  const parse = (s: string): number | undefined => {
-    const n = Number(s.trim().replace(",", "."));
-    return Number.isFinite(n) ? n : undefined;
-  };
-  return {
-    monthlyRequests: parse(draft.monthlyRequests),
-    inputTokensPerRequest: parse(draft.inputTokensPerRequest),
-    outputTokensPerRequest: parse(draft.outputTokensPerRequest),
-    repeatedInputPrefixPct: parse(draft.repeatedInputPrefixPct),
-    batchEligiblePct: parse(draft.batchEligiblePct),
-  };
-}
-
-function bannerForStatus(status: ReturnType<typeof loadWorkload>): string | null {
-  if (status.ok) return null;
-  switch (status.reason) {
-    case "corrupt-json":
-      return "A saved workload was found but could not be read (it isn't valid stored data). You started with a fresh one-line draft.";
-    case "unsupported-version":
-      return "Saved data is from an unknown storage version. Review it in devtools if you need it.";
-    case "empty":
-      return null;
-    case "invalid-document":
-      return `Saved data failed validation: ${status.issues.slice(0, 2).join("; ")}. Started with a fresh draft.`;
-  }
-}
+type Notice =
+  | { kind: "warning"; text: string }
+  | { kind: "error"; text: string }
+  | null;
 
 export default function WorkloadPage() {
-  const [drafts, setDrafts] = useState<LineDraft[]>(() => [newLineDraft()]);
+  // Hydration is synchronous in a layout effect; until it finishes the editor
+  // renders nothing (empty state), so an initial draft can never overwrite
+  // stored state.
+  const [drafts, setDrafts] = useState<LineDraft[]>([]);
+  const [hydrated, setHydrated] = useState(false);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [saveIssues, setSaveIssues] = useState<string[] | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  const [saveFailed, setSaveFailed] = useState(false);
-  const [loadBanner, setLoadBanner] = useState<string | null>(null);
 
   const storage = useMemo(() => createLocalStorageAdapter(), []);
+  const hydratedRef = useRef(false);
 
-  // This effect reads from localStorage synchronously on mount/initial render.
-  // setState-in-effect is intentional: we must hydrate drafts from persistent
-  // storage before the UI becomes interactive.
   useLayoutEffect(() => {
-    const status = loadWorkload(storage);
-    if (status.ok) {
-      setDrafts(status.document.lines.map(draftFromLine));
-    } else {
-      setDrafts([newLineDraft()]);
-      setLoadBanner(bannerForStatus(status));
+    const saved = loadSavedDocument(storage);
+    if (saved.ok) {
+      setDrafts(saved.document.lines.map(draftFromLine));
+      setNotice(null);
+      setHydrated(true);
+      hydratedRef.current = true;
+      return;
+    }
+
+    const draftsLoaded = loadDrafts(storage);
+    if (draftsLoaded.ok) {
+      setDrafts(draftsLoaded.document.lines);
+      setNotice(null);
+      setHydrated(true);
+      hydratedRef.current = true;
+      return;
+    }
+
+    setDrafts([newLineDraft()]);
+    setHydrated(true);
+    hydratedRef.current = true;
+    if (draftsLoaded.reason === "corrupt") {
+      setNotice({
+        kind: "warning",
+        text: "A saved draft could not be read (it is not valid stored data). You started with a fresh draft; the stored value was left untouched.",
+      });
+    } else if (draftsLoaded.reason === "unsupported-version") {
+      setNotice({
+        kind: "warning",
+        text: "Saved data is from an unknown storage version and was not loaded.",
+      });
+    } else if (draftsLoaded.reason === "invalid") {
+      setNotice({
+        kind: "warning",
+        text: `Saved data failed validation: ${draftsLoaded.issues.slice(0, 2).join("; ")}. You started with a fresh draft instead of trusting it.`,
+      });
     }
   }, [storage]);
 
+  // Auto-persist the in-progress draft (including partially completed forms).
+  // Skipped until hydration finishes so we never clobber stored state on mount.
+  useEffect(() => {
+    if (!hydratedRef.current || drafts.length === 0) return;
+    saveDrafts(storage, { version: 1, lines: drafts });
+  }, [drafts, storage]);
+
   const patchDraft = useCallback((index: number, patch: Partial<LineDraft>) => {
     setDrafts((prev) => prev.map((d, i) => (i === index ? { ...d, ...patch } : d)));
-    setSaveFailed(false);
+    setSaveIssues(null);
   }, []);
 
   const addLine = useCallback(() => {
     setDrafts((prev) => {
       const last = prev[prev.length - 1];
-      return [...prev, newLineDraft(last ? last.provider : undefined)];
+      const ids = new Set(prev.map((d) => d.id));
+      return [...prev, newLineDraft(last ? last.provider : undefined, ids)];
     });
-    setSaveFailed(false);
+    setSaveIssues(null);
   }, []);
 
   const removeLine = useCallback((index: number) => {
@@ -87,26 +106,46 @@ export default function WorkloadPage() {
   }, []);
 
   const clearAll = useCallback(() => {
-    clearWorkload(storage);
+    const ok = clearWorkload(storage);
     setDrafts([newLineDraft()]);
     setSavedAt(null);
-    setSaveFailed(false);
-    setLoadBanner("Saved data cleared. You are on a fresh one-line draft.");
+    setSaveIssues(null);
+    if (ok) {
+      setNotice({ kind: "warning", text: "Saved data cleared. You are on a fresh one-line draft." });
+    } else {
+      setNotice({
+        kind: "error",
+        text: "Could not clear saved data — browser storage is unavailable. No confirmation is shown.",
+      });
+    }
   }, [storage]);
 
   const handleSave = useCallback(() => {
-    const lines = drafts.map((d) => ({ ...d, ...draftNumbers(d) })) as WorkloadLine[];
-    const document = { version: 1 as const, updatedAt: new Date().toISOString(), lines };
-    const valid = workloadDocumentSchema.safeParse(document);
-    if (!valid.success) {
-      setSaveFailed(true);
+    const coerced = coerceDraftsToLines(drafts);
+    if (!coerced.ok) {
+      setSaveIssues(coerced.issues);
       setSavedAt(null);
       return;
     }
-    saveWorkload(storage, valid.data);
-    setSaveFailed(false);
-    setSavedAt(new Date().toLocaleTimeString());
+    const document = {
+      version: 1 as const,
+      updatedAt: new Date().toISOString(),
+      lines: coerced.lines,
+    };
+    const ok = saveDocument(storage, document);
+    setSaveIssues(null);
+    if (ok) {
+      setSavedAt(new Date().toLocaleTimeString());
+    } else {
+      setSavedAt(null);
+      setNotice({
+        kind: "error",
+        text: "The browser refused the write (storage unavailable or full), so this draft was not persisted.",
+      });
+    }
   }, [drafts, storage]);
+
+  if (!hydrated) return null;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
@@ -124,13 +163,19 @@ export default function WorkloadPage() {
         </p>
       </div>
 
-      {loadBanner && (
+      {notice && (
         <div
-          role="status"
-          className="mt-6 flex items-start gap-3 rounded-lg border border-amber/30 bg-amber-tint px-4 py-3 text-[14px] text-amber"
+          role={notice.kind === "error" ? "alert" : "status"}
+          className={
+            notice.kind === "error"
+              ? "mt-6 flex items-start gap-3 rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-[14px] text-danger"
+              : "mt-6 flex items-start gap-3 rounded-lg border border-amber/30 bg-amber-tint px-4 py-3 text-[14px] text-amber"
+          }
         >
-          <Badge tone="amber">Heads up</Badge>
-          <p className="pt-0.5">{loadBanner}</p>
+          <Badge tone={notice.kind === "error" ? "neutral" : "amber"}>
+            {notice.kind === "error" ? "Note" : "Heads up"}
+          </Badge>
+          <p className="pt-0.5">{notice.text}</p>
         </div>
       )}
 
@@ -157,7 +202,7 @@ export default function WorkloadPage() {
           + Add workload line
         </button>
         <div className="ml-auto flex items-center gap-3">
-          {savedAt && !saveFailed && (
+          {savedAt && !saveIssues && (
             <span className="font-mono text-[12px] tabular-nums text-teal-deep">
               Saved locally at {savedAt}
             </span>
@@ -179,13 +224,18 @@ export default function WorkloadPage() {
         </div>
       </div>
 
-      {saveFailed && (
+      {saveIssues && saveIssues.length > 0 && (
         <div
           role="alert"
           className="mt-4 rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-[14px] text-danger"
         >
-          One or more lines are incomplete or invalid — fix the highlighted fields above,
-          then save again. The draft was not written.
+          <p className="font-medium">One or more lines are incomplete or invalid — the draft was not written.</p>
+          <ul className="mt-1 list-inside list-disc text-[13px]">
+            {saveIssues.slice(0, 4).map((issue) => (
+              <li key={issue}>{issue}</li>
+            ))}
+            {saveIssues.length > 4 && <li>…and {saveIssues.length - 4} more</li>}
+          </ul>
         </div>
       )}
 

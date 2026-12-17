@@ -33,6 +33,7 @@ function tierBadge(tier: ModelPricing["tier"]) {
 
 function noteCell(m: ModelPricing): string {
   const parts: string[] = [];
+  if (!m.source.verified) parts.push("price not published — unverified");
   if (m.availability === "preview") parts.push("preview");
   if (m.peak) parts.push("peak-hour rates");
   if (m.longContext) parts.push(`long-context tier > ${m.longContext.thresholdTokens} in`);
@@ -165,13 +166,16 @@ export default function HomePage() {
             Model catalog
           </p>
           <h2 className="font-display text-3xl font-semibold tracking-tight">
-            {CATALOG.models.length} verified entries across {PROVIDERS.length} provider groups.
+            {CATALOG.models.length} entries across {PROVIDERS.length} provider
+            groups — an initial catalog, not a complete one.
           </h2>
           <p className="max-w-2xl text-[15px] leading-relaxed text-ink-soft">
-            All rates below were checked against the provider&apos;s published pricing on{" "}
-            {CATALOG.meta.verifiedAt}. Anything a source could not verify is shown as
-            &ldquo;not published&rdquo; — never estimated. Currency: USD, per million
-            tokens.
+            Rates below were checked against each provider&apos;s published pricing on{" "}
+            {CATALOG.meta.verifiedAt} — where the source publishes numbers. Anything it
+            could not verify is shown as &ldquo;not published&rdquo; (currently one
+            entry, Llama 3.3 70B on Groq) and is never estimated. Currency: USD, per
+            million tokens. Full catalog coverage and task-specific tier
+            recommendations are a Phase 2 deliverable.
           </p>
         </div>
 

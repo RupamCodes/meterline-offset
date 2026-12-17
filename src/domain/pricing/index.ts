@@ -143,7 +143,12 @@ const usd = (value: number, note?: string): Price =>
 
 const unknown = (note?: string): Price => ({ state: "unknown", ...(note ? { note } : {}) });
 
-type CatalogModelDraft = Omit<ModelPricing, "source">;
+type CatalogModelDraft = Omit<ModelPricing, "source"> & {
+  /** Set to false when the entry's price is not published and therefore
+   *  could not be verified. The map below turns this into
+   *  source.verified = false. */
+  verifiedOverride?: false;
+};
 
 const CATALOG_MODELS: readonly CatalogModelDraft[] = [
     // ——— OpenAI —————————————————————————————————————————————————————————
@@ -447,6 +452,10 @@ const CATALOG_MODELS: readonly CatalogModelDraft[] = [
       input: unknown("listed as 'Contact Sales' on the model page"),
       output: unknown("listed as 'Contact Sales' on the model page"),
       limits: { contextTokens: 131_072 },
+      // Marked unverified: the *price* could not be confirmed because it is
+      // not published. The model's availability and context limit were
+      // observed on the page, but no numbers were verified.
+      verifiedOverride: false,
     },
 
     // ——— Together AI (hosted open weights) ———————————————————————————
@@ -503,17 +512,25 @@ export const CATALOG: PricingCatalog = {
     currency: CURRENCY,
     verifiedAt: VERIFIED_AT,
   },
-  models: CATALOG_MODELS.map((m) => ({
-    ...m,
-    source: {
-      url: PROVIDERS.find((p) => p.id === m.provider)!.pricingUrl,
-      verified: true,
-      verifiedAt: VERIFIED_AT,
-      ...(m.provider === "deepseek"
-        ? { notes: "Prices in USD; peak hours 01:00–04:00 and 06:00–10:00 UTC" }
-        : undefined),
-    },
-  })),
+  models: CATALOG_MODELS.map((m) => {
+    const { verifiedOverride, ...rest } = m as CatalogModelDraft & {
+      verifiedOverride?: boolean;
+    };
+    return {
+      ...rest,
+      source: {
+        url: PROVIDERS.find((p) => p.id === m.provider)!.pricingUrl,
+        verified: verifiedOverride === false ? false : true,
+        verifiedAt: VERIFIED_AT,
+        ...(m.provider === "deepseek"
+          ? { notes: "Prices in USD; peak hours 01:00–04:00 and 06:00–10:00 UTC" }
+          : undefined),
+        ...(verifiedOverride === false
+          ? { notes: "Pricing not published — entry marked unverified" }
+          : undefined),
+      },
+    };
+  }),
 };
 
 /** Which models a provider bills for, used to validate provider/model pairs. */

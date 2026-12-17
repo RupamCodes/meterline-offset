@@ -1,73 +1,70 @@
 # Model Tiers — Offset by Meterline
 
-Tiers indicate the balance between capability and cost. In Phase 1, these are determined by the provider's own positioning and/or price point.
+> **Status: Provisional.** Tiers in Phase 1 reflect the provider's own
+> positioning and the verified price point, and are recorded in
+> `src/domain/pricing/index.ts`. The **task-specific quality-tier matrix**
+> (which tier is the cheapest that still works for each task type) is
+> **explicitly a Phase 2 deliverable** and is NOT defined here. Do not treat
+> these tiers as a routing recommendation yet.
 
 ## Tier Definitions
 
 | Tier | Description |
 | --- | --- |
-| **Frontier** | Highest-capability models, suitable for complex reasoning, agentic tasks, and RAG with nuanced extraction. Often priced at a premium. |
-| **High** | Very capable, but may have trade-offs (context limits, output quality, or cost) compared to frontier. Good for most production workloads where quality is important. |
-| **Standard** | Mid-range capability. Suitable for a wide variety of tasks where cost efficiency is valued but quality matters more than minimum latency. |
-| **Lightweight** | Fastest, cheapest options. Ideal for high-volume, low-stakes tasks where quality requirements are moderate. |
-| **Legacy** | Older models that remain available but are no longer the recommended default. |
-| **Preview** | Models or features that may change before general availability. |
+| **Frontier** | Highest capability; premium pricing. Suited to complex reasoning and high-stakes extraction. |
+| **High** | Very capable, with some trade-off (context, quality, or cost) versus frontier. |
+| **Standard** | Mid-range capability; cost-efficiency valued. |
+| **Lightweight** | Fastest / cheapest; high-volume, lower-stakes work. |
+| **Legacy** | Older model still available but not the recommended default. |
 
-## Tier Assignment Rules (Phase 1)
+`ModelPricing.tier` is one of `frontier | high | standard | lightweight | legacy`
+(see `TIER_LEVELS`). `availability` is `ga | preview` and is tracked separately.
 
-1. **Provider-defined tier** — Where the provider explicitly labels models by tier (e.g., "Large", "Medium", "Small"), map to the closest tier.
-2. **Price relative to peers** — Models priced significantly below similar peers are considered "lightweight"; above is "high" or "frontier".
-3. **Capability signals** — Context window, output limit, and published benchmarks inform tier assignment when price is ambiguous.
+## Tiers as recorded in the catalog (verified 2026-12-17)
 
-## Models by Tier
+### Frontier
+| Provider | Model | Notes |
+| --- | --- | --- |
+| OpenAI | GPT-5.2, GPT-5.1 | |
+| Anthropic | Claude Fable 5.2, Claude Opus 5.5 | |
+| Google | Gemini 3.1 Pro | `availability: preview` |
 
-### Frontier (14 models)
+### High
+| Provider | Model | Notes |
+| --- | --- | --- |
+| OpenAI | o3 | |
+| Anthropic | Claude Sonnet 5.5 | |
+| Mistral AI | Mistral Large 4 | |
+| DeepSeek | DeepSeek V4-Pro | peak-hour pricing (×2) |
+| Groq (hosted) | Llama 3.3 70B | **price not published (unverified)** |
+| Together (hosted) | Kimi K3, GLM-5.3 | |
 
-| Provider | Model |
-| --- | --- |
-| OpenAI | GPT-5.1, GPT-5.2 |
-| Anthropic | Claude Fable 5.2, Claude Opus 5.5 |
-| Google | Gemini 3.1 Pro (preview) |
-| Mistral | Mistral Large 4 |
-| DeepSeek | (native DeepSeek has no frontier tier) |
-| Groq | (hosted LLM 3.3 70B: Contact Sales — no verified price) |
-| Together | (hosted Gemini 3.1 Pro: DeepSeek-hosted, not DeepSeek-native) |
+### Standard
+| Provider | Model | Notes |
+| --- | --- | --- |
+| OpenAI | o4-mini | |
+| Google | Gemini 3.8 Flash | promotional through 2026-12-31 |
+| Mistral AI | Magistral Medium 32B, Mistral Small 4 | |
+| DeepSeek | DeepSeek V4.1 Flash | peak-hour pricing (×2) |
+| Groq (hosted) | GPT-OSS 120B | |
+| Together (hosted) | DeepSeek V4.1 Flash | |
 
-### High (4 models)
+### Lightweight
+| Provider | Model | Notes |
+| --- | --- | --- |
+| Anthropic | Claude Haiku 5.5 | prompt-length price tiers |
+| Google | Gemini 2.5 Flash-Lite, Gemini 3.5 Flash-Lite | |
+| Mistral AI | Mistral 7B | |
+| Groq (hosted) | Qwen3.8-27B | |
+| Together (hosted) | Qwen3.5 9B | |
 
-| Provider | Model |
-| --- | --- |
-| OpenAI | o3, o4-mini |
-| Anthropic | Claude Sonnet 5.5 |
-| Mistral | Magistral Medium 32B |
-| Google | Gemini 2.5 Pro (unverified price, not listed) |
+### Legacy
+| Provider | Model | Notes |
+| --- | --- | --- |
+| OpenAI | GPT-4o | |
 
-### Standard (4 models)
+## What is deliberately NOT decided here
 
-| Provider | Model |
-| --- | --- |
-| OpenAI | GPT-4o |
-| DeepSeek | DeepSeek V4 Flash |
-| Groq | GPT-OSS 120B |
-| Together | DeepSeek V4 Flash (hosted) |
-
-### Lightweight (6 models)
-
-| Provider | Model |
-| --- | --- |
-| Anthropic | Claude Haiku 5.5 |
-| Google | Gemini 3.8 Flash, Gemini 2.5 Flash-Lite, Gemini 3.5 Flash-Lite |
-| Mistral | Mistral Small 4, Mistral 7B |
-| Together | Qwen3.5 9B, Kimi K3 |
-
-### Legacy (1 model)
-
-| Provider | Model |
-| --- | --- |
-| OpenAI | GPT-4o |
-
-## Notes
-
-- **Gemini 2.5 Flash**: The pricing page shows Gemini 3.x primarily. 2.5 Flash was added for comparison but may have different pricing tiers not captured here.
-- **DeepSeek V4 Pro vs Flash**: Flash is standard; Pro is "high" tier at 4.3x the cost.
-- **Groq LLaMA 3.3 70B**: Listed but pricing is "Contact Sales" — tier cannot be determined until verified.
+- Per-task-type "cheapest that works" recommendations → **Phase 2**
+- A numeric quality score or headroom between tiers → **Phase 2**
+- Any pricing for Llama 3.3 70B → remains **unverified** until a published rate exists

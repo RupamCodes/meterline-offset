@@ -7,9 +7,18 @@ Offset is a cost-intelligence tool for LLM workloads. Describe your requests, pr
 ## Phase 1 (current)
 
 - Manual workload editor with live validation
-- Versioned localStorage persistence (SSRF-safe)
-- 26 verified models across 7 providers in a typed, versioned catalog
+- Versioned, corruption-safe localStorage persistence (two keys: in-progress
+  drafts and explicitly saved documents; invalid or corrupt stored state is
+  rejected, never trusted)
+- Initial typed pricing catalog: 26 model entries across 7 provider groups.
+  25 carry prices verified against official sources on 2026-12-17; 1
+  (Llama 3.3 70B on Groq) is recorded with an explicit "price not published"
+  state. Full catalog coverage and the task-specific quality-tier matrix are
+  a Phase 2 deliverable.
 - Full type safety: domain layer independent of React/Next.js/providers
+
+> No AI integration, no cost engine, no backend in this build. Plain-English
+> intake is reserved for Phase 3 and is explicitly marked unavailable in the UI.
 
 ## Development
 
