@@ -6,7 +6,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LineEditorCard } from "@/components/workload/line-editor-card";
-import { Badge, Card } from "@/components/workload/field";
+import { Badge } from "@/components/workload/field";
+import { AiIntake } from "@/components/workload/ai-intake";
 import {
   draftFromLine,
   newLineDraft,
@@ -292,20 +293,33 @@ export default function WorkloadPage() {
         </div>
       )}
 
-      <Card className="mt-10 p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-[15px] font-semibold">Plain-English intake</h2>
-            <p className="text-[13px] text-ink-soft">
-              Describe the workload in a paragraph instead of filling fields. Unavailable
-              in this build — planned for Phase 3, no AI connection is wired up yet.
-            </p>
-          </div>
-          <span className="shrink-0 rounded-full border border-line-strong px-3 py-1.5 text-[12px] font-semibold text-ink-faint">
-            Coming in Phase 3
-          </span>
-        </div>
-      </Card>
+      <AiIntake
+        onExtracted={(lines) => {
+          const convertedLines = lines.map((l) => {
+            const id = l.id || crypto.randomUUID();
+            // Validate and cast provider to the proper union type
+            const validProviders = ["openai", "anthropic", "google", "mistral", "deepseek", "groq", "together"] as const;
+            const provider = (l.provider && validProviders.includes(l.provider))
+              ? l.provider as "openai" | "anthropic" | "google" | "mistral" | "deepseek" | "groq" | "together"
+              : "openai";
+            return {
+              id: l.id || crypto.randomUUID(),
+              provider,
+              model: l.model || "",
+              // ExtractedLine has numbers, LineDraft expects strings
+              monthlyRequests: l.monthlyRequests !== null ? String(l.monthlyRequests) : "",
+              inputTokensPerRequest: l.inputTokensPerRequest !== null ? String(l.inputTokensPerRequest) : "",
+              outputTokensPerRequest: l.outputTokensPerRequest !== null ? String(l.outputTokensPerRequest) : "",
+              taskType: l.taskType || "chat",
+              qualityRequirement: l.qualityRequirement || "good_enough",
+              repeatedInputPrefixPct: l.repeatedInputPrefixPct !== null ? String(l.repeatedInputPrefixPct) : "",
+              batchEligiblePct: l.batchEligiblePct !== null ? String(l.batchEligiblePct) : "",
+            };
+          });
+          // Don't coerce to numbers - keep as strings for the draft state
+          setDrafts(convertedLines);
+        }}
+      />
 
       <p className="mt-8 text-center text-[13px] text-ink-faint">
         Ready to price a workload?{" "}
