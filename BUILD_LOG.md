@@ -132,20 +132,6 @@ What was verified in tests only, NOT in a browser:
 
 ---
 
-## Browser verification record (2026-12-18, Phase 2/2B final)
-
-What was actually verified in a real browser (Playwright, screenshots in `docs/screenshots/`):
-- Landing page: desktop (`landing-desktop-2b.png`) and mobile (`landing-mobile-2b.png`)
-- Workload editor: desktop (`workload-desktop-2b.png`) and mobile (`workload-mobile-2b.png`) with pre-filled valid line
-- Results page: desktop (`results-desktop-2b.png`) and mobile (`results-mobile-2b.png`) showing summary tiles, breakdown bar with model/cache/batch segments, per-line cards, assumptions panel
-
-What was verified in tests only, NOT in a browser:
-- All 6 edge-case regression tests (cache minimum, Sonnet 512, 150k-input pricing, long-context cache, DeepSeek peak, Haiku context limit)
-- Full scenario enumeration verification
-- 110 total automated tests (17 schema + 10 catalog + 16 persistence + 25 drafts + 35 cost engine + 6 edge + 1 defect)
-
----
-
 ## Final verification summary (2026-12-18)
 
 | Check | Result |
@@ -167,3 +153,75 @@ Commit hashes:
 - 000f4c9: Preflight
 
 Ready for independent review.
+
+---
+
+## Day 3 — 2026-12-19 (Phase 3B: AI intake, Supabase backend, atomic rate limiting, report persistence)
+
+Hours worked: _[to be filled by Rupam]_
+
+Shipped today:
+- **AI workload intake (Groq):** `openai/gpt-oss-20b` free-tier model with structured JSON output. Strict Zod validation against canonical provider/model catalog. Per-field provenance tracking (explicit/inferred/unknown) — no silent defaults. Invalid extractions returned for user review, not discarded.
+- **Strict AI validation (`src/lib/ai/validation.ts`):** Zod schemas reject invented providers/models, blank strings as numbers, out-of-range values, NaN/Infinity, non-integer counts. Workload count limited to 20. Unknown fields preserved as `null` with provenance flags. Helper functions: `getUnknownFields`, `isLineComplete`, `aiLineToWorkloadInput`.
+- **Frontend AI intake UI (`src/components/workload/ai-intake.tsx`):** Source badges (teal=explicit, amber=inferred, neutral=unknown) per field. Unknown fields highlighted in amber warning box. Warnings for inferred numeric fields. Errors for missing required fields. User confirms extracted workloads or edits manually.
+- **Atomic rate limiting & budget (Supabase RPC):**
+  - IP hourly: 5 requests/hour per hashed IP (HMAC-SHA256 with secret)
+  - Global minute: 5 requests/minute
+  - Global daily: 40 requests/day
+  - Budget: $5.00 daily ceiling, $0.10 max/request
+  - Atomicity: Single-transaction check-and-increment via conditional UPDATE with `WHERE count < limit`
+  - Race condition prevention: INSERT ... ON CONFLICT + exception handling
+  - Security: RLS enabled, service-role only table access; RPC execute granted to service_role only, revoked from anon/authenticated
+  - Fail-closed: Any Supabase error → deny request
+- **Report persistence (Supabase):**
+  - Immutable snapshots under UUID with catalog version, workload, analysis, totals
+  - Server-side recalculation: cost engine runs on API layer, results stored
+  - Allowlisting: Only canonical fields stored — no unknown properties or PII
+  - RLS: Service-role only; no public read policies
+  - Rate limited: 10 report creations/hour per IP (separate from AI intake)
+- **SQL Migrations:**
+  - `001_rate_limits.sql` v3: Tables (rate_limit_ip_hour, rate_limit_global_minute, rate_limit_global_day, budget_daily) + atomic RPC functions (check_and_increment pattern) + status functions + cleanup + GRANT/REVOKE for service_role
+  - `002_reports.sql` v3: Tables (reports, leads) + RPC functions (report_create with analysis/totals params, report_get, lead_create, rate_limit_report_create) + RLS + GRANT/REVOKE
+- **Credential handling:** Missing Supabase/Groq credentials return 503 gracefully, do not break build. `.env.example` updated with all required keys.
+
+Learned:
+- Conditional UPDATE with `WHERE count < limit` + RETURNING is the cleanest atomic check-and-increment pattern in Postgres
+- Supabase RPC with typed args/returns via `Database['public']['Functions']` provides end-to-end type safety
+- Per-field provenance is essential for AI extraction UX — users must know what was guessed vs stated
+- Fail-closed design means any DB error results in denial, preventing abuse during outages
+
+Stuck on:
+- None
+
+Tomorrow:
+- Verify Supabase migrations on free project, test live AI extraction, confirm rate-limit rejection, verify report persistence
+
+---
+
+## Browser verification record (2026-12-19, Phase 3B)
+
+What was actually verified in a real browser (Playwright, screenshots in `docs/screenshots/`):
+- [To be filled after verification]
+
+What was verified in tests only, NOT in a browser:
+- All 13 AI validation tests (strict schemas, provenance, invented provider/model rejection)
+- All 14 rate limit/budget tests (atomic operations, fail-closed, $5 ceiling)
+- 138 total automated tests (17 schema + 10 catalog + 16 persistence + 25 drafts + 35 cost engine + 13 AI validation + 14 rate limit + 8 edge/defect)
+
+---
+
+## Final verification summary (2026-12-19)
+
+| Check | Result |
+| --- | --- |
+| Lint | ✓ (warnings only) |
+| Typecheck | ✓ |
+| Tests | ✓ 138 passed (17 schema + 10 catalog + 16 persistence + 25 drafts + 35 cost engine + 13 AI validation + 14 rate limit + 8 edge/defect) |
+| Production build | ✓ |
+| Git working tree | Clean |
+
+Commit hashes:
+- 8270cf4: Phase 3 initial
+- [current]: Phase 3B fixes (TypeScript, SQL, rate limiting, reports, AI validation, tests, docs)
+
+Ready for Phase 4 planning.

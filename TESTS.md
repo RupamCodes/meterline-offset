@@ -1,6 +1,6 @@
 # Tests — Offset by Meterline
 
-## Test Suite Summary (Phase 2)
+## Test Suite Summary (Phase 3B)
 
 | File | Tests | Status |
 | --- | --- | --- |
@@ -9,8 +9,10 @@
 | `src/domain/workload/persistence.test.ts` | 16 | ✓ passed |
 | `src/domain/workload/drafts.test.ts` | 25 | ✓ passed |
 | `src/domain/cost/engine.test.ts` | 35 | ✓ passed |
+| `src/lib/ai/validation.test.ts` | 13 | ✓ passed |
+| `src/lib/rate-limit.test.ts` | 14 | ✓ passed |
 
-Total: 103 tests passing
+Total: 138 tests passing
 
 ## Test Categories
 
@@ -181,6 +183,67 @@ Total: 103 tests passing
 **16. Savings-breakdown visualization data**
 - Cache and batch contributions are non-negative when a feature is applied
 
+### AI Validation Tests (`validation.test.ts`) — Phase 3B
+
+**Strict Zod validation with provenance tracking:**
+
+**Valid extractions:**
+- Accepts valid complete extraction with explicit provenance
+- Accepts valid extraction with unknown optional fields (repeatedInputPrefixPct, batchEligiblePct)
+
+**Invalid provider/model rejection:**
+- Rejects invented provider (e.g., "invented-provider")
+- Rejects invented model for valid provider (e.g., "gpt-invented" under OpenAI)
+- Rejects invalid provider/model combination
+
+**Required fields:**
+- Rejects missing required numeric fields (monthlyRequests, inputTokensPerRequest, outputTokensPerRequest)
+- Rejects missing provider, model, taskType, qualityRequirement
+
+**Numeric validation:**
+- Rejects out-of-range numeric values (negative, >100% for percentages)
+- Rejects NaN/Infinity values (caught at Zod parse time)
+- Rejects non-integer request/token counts
+
+**Provenance tracking:**
+- Warns about inferred provenance on critical numeric fields
+- Tracks unknown provenance on required fields
+- Returns valid incomplete extractions for user review (unknown fields preserved as null)
+
+**Boundaries:**
+- Limits workload count to 20
+- Rejects invalid taskType
+- Rejects invalid qualityRequirement
+
+**Helper functions:**
+- `getUnknownFields` returns list of null fields
+- `isLineComplete` checks all required fields present
+- `aiLineToWorkloadInput` converts with defaults for optional fields (0% for percentages)
+
+### Rate Limiting & Budget Tests (`rate-limit.test.ts`) — Phase 3B
+
+**Atomic rate limiting (IP/global):**
+- Checks IP hourly limit atomically (5/hr)
+- Rejects when IP hourly limit exceeded
+- Rejects when global minute limit exceeded (5/min)
+- Rejects when global daily limit exceeded (40/day)
+- Rejects invalid IP hash format (must be 16-char hex)
+- Fails closed when Supabase returns error
+
+**Budget reservation ($5 daily ceiling):**
+- Reserves budget within daily ceiling ($5.00/day)
+- Rejects reservation exceeding daily ceiling
+- Rejects invalid reservation amounts (≤0, >$0.10, NaN, Infinity)
+- Fails closed on Supabase error
+
+**Rate limit status:**
+- Returns all status metrics (IP hourly, global minute, global day, budget)
+- Throws on missing Supabase configuration
+
+**Storage availability:**
+- Returns true when Supabase configured
+- Returns false when not configured
+
 ## Running Tests
 
 ```bash
@@ -190,5 +253,4 @@ pnpm test:watch  # Watch mode
 
 ## CI Verification
 
-All tests, lint, type-check, and production build pass on every push via
-`.github/workflows/ci.yml`.
+All tests, lint, type-check, and production build pass on every push via `.github/workflows/ci.yml`.

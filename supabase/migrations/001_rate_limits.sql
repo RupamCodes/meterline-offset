@@ -1,6 +1,7 @@
 -- Rate limiting tables and functions
--- Version: 1
+-- Version: 3
 -- Description: Atomic rate limiting with token budget for AI workload extraction
+-- Requires: pgcrypto extension
 
 -- Enable required extensions
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -57,20 +58,46 @@ CREATE POLICY "Service role full access" ON budget_daily
     FOR ALL USING (auth.role() = 'service_role');
 
 -- Deny all other access (no policies for anon/authenticated = deny)
+REVOKE ALL ON rate_limit_ip_hour FROM anon, authenticated;
+REVOKE ALL ON rate_limit_global_minute FROM anon, authenticated;
+REVOKE ALL ON rate_limit_global_day FROM anon, authenticated;
+REVOKE ALL ON budget_daily FROM anon, authenticated;
+
+-- Explicitly grant execute on RPC functions to service_role only
+GRANT EXECUTE ON FUNCTION rate_limit_check_and_increment_ip_hour TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_check_and_increment_global_minute TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_check_and_increment_global_day TO service_role;
+GRANT EXECUTE ON FUNCTION budget_reserve TO service_role;
+GRANT EXECUTE ON FUNCTION budget_status TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_status_ip_hour TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_status_global_minute TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_status_global_day TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_cleanup_old_windows TO service_role;
+
+REVOKE EXECUTE ON FUNCTION rate_limit_check_and_increment_ip_hour FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION rate_limit_check_and_increment_global_minute FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION rate_limit_check_and_increment_global_day FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION budget_reserve FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION budget_status FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION rate_limit_status_ip_hour FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION rate_limit_status_global_minute FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION rate_limit_status_global_day FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION rate_limit_cleanup_old_windows FROM anon, authenticated;
 
 -- ============================================================
 -- Atomic RPC functions for rate limiting
 -- ============================================================
 
--- Check and increment IP hourly limit
-CREATE OR REPLACE FUNCTION rate_limit_check_ip_hour(
+-- Check and increment IP hourly limit atomically
+-- Uses conditional UPDATE with WHERE to prevent race conditions
+CREATE OR REPLACE FUNCTION rate_limit_check_and_increment_ip_hour(
     p_ip_hash TEXT,
-    p_limit INTEGER DEFAULT 5,
-    p_window_seconds INTEGER DEFAULT 3600
+    p_limit INTEGER DEFAULT 5
 )
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_window_start TIMESTAMPTZ;
@@ -81,49 +108,67 @@ BEGIN
     v_window_start := date_trunc('hour', NOW());
     v_reset_at := v_window_start + INTERVAL '1 hour';
 
-    -- Try to get existing count
+    -- Try to increment atomically, only if under limit
+    UPDATE rate_limit_ip_hour
+    SET count = count + 1
+    WHERE ip_hash = p_ip_hash
+      AND window_start = v_window_start
+      AND count < p_limit
+    RETURNING count INTO v_current_count;
+
+    IF FOUND THEN
+        RETURN jsonb_build_object('allowed', TRUE);
+    END IF;
+
+    -- Check if we're at or over limit
     SELECT count INTO v_current_count
     FROM rate_limit_ip_hour
-    WHERE ip_hash = $1 AND window_start = v_window_start;
+    WHERE ip_hash = p_ip_hash AND window_start = v_window_start;
 
     IF v_current_count IS NULL THEN
-        v_current_count := 0;
+        -- No record yet, try to insert with count=1
+        BEGIN
+            INSERT INTO rate_limit_ip_hour (ip_hash, window_start, count)
+            VALUES (p_ip_hash, v_window_start, 1);
+            RETURN jsonb_build_object('allowed', TRUE);
+        EXCEPTION WHEN unique_violation THEN
+            -- Another transaction beat us, re-check
+            SELECT count INTO v_current_count
+            FROM rate_limit_ip_hour
+            WHERE ip_hash = p_ip_hash AND window_start = v_window_start;
+            IF v_current_count >= p_limit THEN
+                RETURN jsonb_build_object(
+                    'allowed', FALSE,
+                    'reset_at', EXTRACT(EPOCH FROM v_reset_at)
+                );
+            END IF;
+            -- Still under limit, try increment again
+            UPDATE rate_limit_ip_hour
+            SET count = count + 1
+            WHERE ip_hash = p_ip_hash
+              AND window_start = v_window_start
+              AND count < p_limit
+            RETURNING count INTO v_current_count;
+            IF FOUND THEN
+                RETURN jsonb_build_object('allowed', TRUE);
+            END IF;
+        END;
     END IF;
 
-    IF v_current_count >= $2 THEN
-        RETURN jsonb_build_object(
-            'allowed', FALSE,
-            'reset_at', EXTRACT(EPOCH FROM v_reset_at)
-        );
-    END IF;
-
-    RETURN jsonb_build_object('allowed', TRUE);
+    -- At or over limit
+    RETURN jsonb_build_object(
+        'allowed', FALSE,
+        'reset_at', EXTRACT(EPOCH FROM v_reset_at)
+    );
 END;
 $$;
 
--- Increment IP hourly counter
-CREATE OR REPLACE FUNCTION rate_limit_increment_ip_hour(p_ip_hash TEXT)
-RETURNS VOID
-LANGUAGE plpgsql
-SECURITY DEFINER
-AS $$
-DECLARE
-    v_window_start TIMESTAMPTZ;
-BEGIN
-    v_window_start := date_trunc('hour', NOW());
-
-    INSERT INTO rate_limit_ip_hour (ip_hash, window_start, count)
-    VALUES ($1, date_trunc('hour', NOW()), 1)
-    ON CONFLICT (ip_hash, window_start)
-    DO UPDATE SET count = rate_limit_ip_hour.count + 1;
-END;
-$$;
-
--- Check and increment global minute limit
-CREATE OR REPLACE FUNCTION rate_limit_check_global_minute(p_limit INTEGER DEFAULT 5)
+-- Check and increment global minute limit atomically
+CREATE OR REPLACE FUNCTION rate_limit_check_and_increment_global_minute(p_limit INTEGER DEFAULT 5)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_window_start TIMESTAMPTZ;
@@ -131,40 +176,55 @@ DECLARE
 BEGIN
     v_window_start := date_trunc('minute', NOW());
 
+    -- Try to increment atomically, only if under limit
+    UPDATE rate_limit_global_minute
+    SET count = count + 1
+    WHERE window_start = v_window_start
+      AND count < p_limit
+    RETURNING count INTO v_current_count;
+
+    IF FOUND THEN
+        RETURN jsonb_build_object('allowed', TRUE);
+    END IF;
+
+    -- Check if at or over limit
     SELECT count INTO v_current_count
     FROM rate_limit_global_minute
     WHERE window_start = v_window_start;
 
     IF v_current_count IS NULL THEN
-        v_current_count := 0;
+        BEGIN
+            INSERT INTO rate_limit_global_minute (window_start, count)
+            VALUES (v_window_start, 1);
+            RETURN jsonb_build_object('allowed', TRUE);
+        EXCEPTION WHEN unique_violation THEN
+            SELECT count INTO v_current_count
+            FROM rate_limit_global_minute
+            WHERE window_start = v_window_start;
+            IF v_current_count >= p_limit THEN
+                RETURN jsonb_build_object('allowed', FALSE);
+            END IF;
+            UPDATE rate_limit_global_minute
+            SET count = count + 1
+            WHERE window_start = v_window_start
+              AND count < p_limit
+            RETURNING count INTO v_current_count;
+            IF FOUND THEN
+                RETURN jsonb_build_object('allowed', TRUE);
+            END IF;
+        END;
     END IF;
 
-    IF v_current_count >= $1 THEN
-        RETURN jsonb_build_object('allowed', FALSE);
-    END IF;
-
-    RETURN jsonb_build_object('allowed', TRUE);
+    RETURN jsonb_build_object('allowed', FALSE);
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION rate_limit_increment_global_minute()
-RETURNS VOID
-LANGUAGE plpgsql
-SECURITY DEFINER
-AS $$
-BEGIN
-    INSERT INTO rate_limit_global_minute (window_start, count)
-    VALUES (date_trunc('minute', NOW()), 1)
-    ON CONFLICT (window_start)
-    DO UPDATE SET count = rate_limit_global_minute.count + 1;
-END;
-$$;
-
--- Check and increment global daily limit
-CREATE OR REPLACE FUNCTION rate_limit_check_global_day(p_limit INTEGER DEFAULT 40)
+-- Check and increment global daily limit atomically
+CREATE OR REPLACE FUNCTION rate_limit_check_and_increment_global_day(p_limit INTEGER DEFAULT 40)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_window_start DATE;
@@ -172,32 +232,46 @@ DECLARE
 BEGIN
     v_window_start := CURRENT_DATE;
 
+    -- Try to increment atomically, only if under limit
+    UPDATE rate_limit_global_day
+    SET count = count + 1
+    WHERE window_start = v_window_start
+      AND count < p_limit
+    RETURNING count INTO v_current_count;
+
+    IF FOUND THEN
+        RETURN jsonb_build_object('allowed', TRUE);
+    END IF;
+
+    -- Check if at or over limit
     SELECT count INTO v_current_count
     FROM rate_limit_global_day
     WHERE window_start = v_window_start;
 
     IF v_current_count IS NULL THEN
-        v_current_count := 0;
+        BEGIN
+            INSERT INTO rate_limit_global_day (window_start, count)
+            VALUES (v_window_start, 1);
+            RETURN jsonb_build_object('allowed', TRUE);
+        EXCEPTION WHEN unique_violation THEN
+            SELECT count INTO v_current_count
+            FROM rate_limit_global_day
+            WHERE window_start = v_window_start;
+            IF v_current_count >= p_limit THEN
+                RETURN jsonb_build_object('allowed', FALSE);
+            END IF;
+            UPDATE rate_limit_global_day
+            SET count = count + 1
+            WHERE window_start = v_window_start
+              AND count < p_limit
+            RETURNING count INTO v_current_count;
+            IF FOUND THEN
+                RETURN jsonb_build_object('allowed', TRUE);
+            END IF;
+        END;
     END IF;
 
-    IF v_current_count >= $1 THEN
-        RETURN jsonb_build_object('allowed', FALSE);
-    END IF;
-
-    RETURN jsonb_build_object('allowed', TRUE);
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION rate_limit_increment_global_day()
-RETURNS VOID
-LANGUAGE plpgsql
-SECURITY DEFINER
-AS $$
-BEGIN
-    INSERT INTO rate_limit_global_day (window_start, count)
-    VALUES (CURRENT_DATE, 1)
-    ON CONFLICT (window_start)
-    DO UPDATE SET count = rate_limit_global_day.count + 1;
+    RETURN jsonb_build_object('allowed', FALSE);
 END;
 $$;
 
@@ -206,6 +280,7 @@ $$;
 -- ============================================================
 
 -- Reserve budget atomically (amount in dollars, stored as cents)
+-- Uses conditional UPDATE to prevent overspending
 CREATE OR REPLACE FUNCTION budget_reserve(
     p_day_key DATE,
     p_amount NUMERIC,
@@ -214,32 +289,60 @@ CREATE OR REPLACE FUNCTION budget_reserve(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_current_cents INTEGER;
     v_amount_cents INTEGER;
     v_limit_cents INTEGER;
+    v_new_total_cents INTEGER;
 BEGIN
-    v_amount_cents := ROUND($2 * 100);
-    v_limit_cents := ROUND($3 * 100);
-
-    SELECT spent_cents INTO v_current_cents
-    FROM budget_daily
-    WHERE day = $1;
-
-    IF v_current_cents IS NULL THEN
-        v_current_cents := 0;
+    -- Validate inputs
+    IF p_amount <= 0 OR p_amount > p_daily_limit THEN
+        RETURN jsonb_build_object('reserved', FALSE, 'error', 'Invalid reservation amount');
     END IF;
 
-    IF v_current_cents + v_amount_cents > v_limit_cents THEN
+    v_amount_cents := ROUND(p_amount * 100);
+    v_limit_cents := ROUND(p_daily_limit * 100);
+
+    -- Try to reserve atomically using conditional update
+    UPDATE budget_daily
+    SET spent_cents = spent_cents + v_amount_cents
+    WHERE day = p_day_key
+      AND spent_cents + v_amount_cents <= v_limit_cents
+    RETURNING spent_cents INTO v_new_total_cents;
+
+    IF FOUND THEN
+        RETURN jsonb_build_object('reserved', TRUE, 'spent', v_new_total_cents / 100.0);
+    END IF;
+
+    -- Check current spend
+    SELECT spent_cents INTO v_current_cents
+    FROM budget_daily
+    WHERE day = p_day_key;
+
+    IF v_current_cents IS NULL THEN
+        -- No record yet, try to insert if within limit
+        IF v_amount_cents <= v_limit_cents THEN
+            BEGIN
+                INSERT INTO budget_daily (day, spent_cents)
+                VALUES (p_day_key, v_amount_cents);
+                RETURN jsonb_build_object('reserved', TRUE, 'spent', v_amount_cents / 100.0);
+            EXCEPTION WHEN unique_violation THEN
+                -- Another transaction beat us, re-check
+                SELECT spent_cents INTO v_current_cents
+                FROM budget_daily
+                WHERE day = p_day_key;
+            END;
+        END IF;
+    END IF;
+
+    -- Over limit or failed
+    IF v_current_cents IS NOT NULL THEN
         RETURN jsonb_build_object('reserved', FALSE, 'spent', v_current_cents / 100.0);
     END IF;
 
-    INSERT INTO budget_daily (day, spent_cents)
-    VALUES ($1, v_amount_cents)
-    ON CONFLICT (day) DO UPDATE SET spent_cents = budget_daily.spent_cents + $2 * 100;
-
-    RETURN jsonb_build_object('reserved', TRUE, 'spent', (v_current_cents + v_amount_cents) / 100.0);
+    RETURN jsonb_build_object('reserved', FALSE, 'error', 'Budget check failed');
 END;
 $$;
 
@@ -248,6 +351,7 @@ CREATE OR REPLACE FUNCTION budget_status()
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_spent_cents INTEGER;
@@ -272,6 +376,7 @@ CREATE OR REPLACE FUNCTION rate_limit_status_ip_hour(p_ip_hash TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_count INTEGER;
@@ -279,7 +384,7 @@ DECLARE
 BEGIN
     SELECT count INTO v_count
     FROM rate_limit_ip_hour
-    WHERE ip_hash = $1 AND window_start = date_trunc('hour', NOW());
+    WHERE ip_hash = p_ip_hash AND window_start = date_trunc('hour', NOW());
 
     IF v_count IS NULL THEN v_count := 0; END IF;
 
@@ -291,6 +396,7 @@ CREATE OR REPLACE FUNCTION rate_limit_status_global_minute()
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_count INTEGER;
@@ -302,7 +408,7 @@ BEGIN
 
     IF v_count IS NULL THEN v_count := 0; END IF;
 
-    RETURN jsonb_build_object('used', v_count, 'limit', 5, 'remaining', GREATEST(0, 5 - v_count));
+    RETURN jsonb_build_object('used', v_count, 'limit', v_limit, 'remaining', GREATEST(0, v_limit - v_count));
 END;
 $$;
 
@@ -310,6 +416,7 @@ CREATE OR REPLACE FUNCTION rate_limit_status_global_day()
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_count INTEGER;
@@ -321,6 +428,35 @@ BEGIN
 
     IF v_count IS NULL THEN v_count := 0; END IF;
 
-    RETURN jsonb_build_object('used', v_count, 'limit', 40, 'remaining', GREATEST(0, 40 - v_count));
+    RETURN jsonb_build_object('used', v_count, 'limit', v_limit, 'remaining', GREATEST(0, v_limit - v_count));
+END;
+$$;
+
+-- ============================================================
+-- Cleanup function (optional, for maintenance)
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION rate_limit_cleanup_old_windows()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    -- Clean up IP hourly records older than 2 hours
+    DELETE FROM rate_limit_ip_hour
+    WHERE window_start < date_trunc('hour', NOW()) - INTERVAL '2 hours';
+
+    -- Clean up global minute records older than 10 minutes
+    DELETE FROM rate_limit_global_minute
+    WHERE window_start < date_trunc('minute', NOW()) - INTERVAL '10 minutes';
+
+    -- Clean up global day records older than 30 days
+    DELETE FROM rate_limit_global_day
+    WHERE window_start < CURRENT_DATE - INTERVAL '30 days';
+
+    -- Clean up budget records older than 30 days
+    DELETE FROM budget_daily
+    WHERE day < CURRENT_DATE - INTERVAL '30 days';
 END;
 $$;

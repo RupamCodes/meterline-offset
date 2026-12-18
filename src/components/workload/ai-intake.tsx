@@ -2,6 +2,19 @@
 
 import { useState, useCallback } from "react";
 import { Badge, Card } from "./field";
+import { getUnknownFields } from "@/lib/ai/validation";
+
+interface ProvenanceField {
+  provider: "explicit" | "inferred" | "unknown";
+  model: "explicit" | "inferred" | "unknown";
+  monthlyRequests: "explicit" | "inferred" | "unknown";
+  inputTokensPerRequest: "explicit" | "inferred" | "unknown";
+  outputTokensPerRequest: "explicit" | "inferred" | "unknown";
+  taskType: "explicit" | "inferred" | "unknown";
+  qualityRequirement: "explicit" | "inferred" | "unknown";
+  repeatedInputPrefixPct: "explicit" | "inferred" | "unknown";
+  batchEligiblePct: "explicit" | "inferred" | "unknown";
+}
 
 interface ExtractedLine {
   id: string;
@@ -14,18 +27,14 @@ interface ExtractedLine {
   qualityRequirement: "frontier_only" | "good_enough" | "cheapest_that_works" | null;
   repeatedInputPrefixPct: number | null;
   batchEligiblePct: number | null;
-  source: "explicit" | "inferred" | "unknown";
-}
-
-function validateExtractedLineProvider(provider: string | null): "openai" | "anthropic" | "google" | "mistral" | "deepseek" | "groq" | "together" {
-  const valid = ["openai", "anthropic", "google", "mistral", "deepseek", "groq", "together"];
-  if (provider && valid.includes(provider)) return provider as "openai" | "anthropic" | "google" | "mistral" | "deepseek" | "groq" | "together";
-  return "openai"; // fallback default
+  provenance: ProvenanceField;
+  source: "explicit" | "inferred" | "unknown"; // Legacy field for backward compat
 }
 
 interface ExtractionResult {
   workloads: ExtractedLine[];
   errors: string[];
+  warnings: string[];
   meta: {
     model: string;
     completionTokens: number;
@@ -71,6 +80,9 @@ export function AiIntake({ onExtracted, disabled }: AiIntakeProps) {
         throw new Error(data.error || data.errors?.[0] || "Extraction failed");
       }
 
+      // API now returns { workloads, errors, warnings, meta }
+      // workloads have full provenance info; errors are for invalid lines
+      // warnings are for fields that need user verification
       if (data.errors && data.errors.length > 0) {
         setResult(data); // Show partial results with errors
         setError(data.errors.join("; "));
@@ -188,7 +200,18 @@ export function AiIntake({ onExtracted, disabled }: AiIntakeProps) {
               ))}
             </div>
 
-            {result.errors && result.errors.length > 0 && (
+            {(result.warnings && result.warnings.length > 0) && (
+              <div className="rounded-lg border border-amber/30 bg-amber-tint px-3 py-2 text-[12px] text-amber">
+                <p className="font-medium">Please verify these fields:</p>
+                <ul className="mt-1 list-inside list-disc text-[11px]">
+                  {result.warnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {(result.errors && result.errors.length > 0) && (
               <div className="rounded-lg border border-amber/30 bg-amber-tint px-3 py-2 text-[12px] text-amber">
                 <p className="font-medium">Some fields could not be determined:</p>
                 <ul className="mt-1 list-inside list-disc text-[11px]">
@@ -230,7 +253,7 @@ export function AiIntake({ onExtracted, disabled }: AiIntakeProps) {
 }
 
 function ExtractedWorkloadCard({ index, workload }: { index: number; workload: ExtractedLine }) {
-  const getSourceBadge = (source: string) => {
+  const getSourceBadge = (source: "explicit" | "inferred" | "unknown") => {
     switch (source) {
       case "explicit":
         return <Badge tone="teal">Explicit</Badge>;
@@ -241,53 +264,128 @@ function ExtractedWorkloadCard({ index, workload }: { index: number; workload: E
     }
   };
 
+  const getFieldSource = (provenance: ProvenanceField, field: keyof ProvenanceField) => {
+    return provenance[field];
+  };
+
+  const formatValue = (value: number | null | undefined): string => {
+    if (value === null || value === undefined) return "—";
+    return typeof value === "number" ? value.toLocaleString() : String(value);
+  };
+
+  // Get the overall provenance for the workload
+  const providerSource = getFieldSource(workload.provenance, "provider");
+  const modelSource = getFieldSource(workload.provenance, "model");
+
   return (
     <div className="rounded-md border border-line bg-paper-raised p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-[12px] tabular-nums text-ink-faint">
           Workload {index + 1}
         </span>
-        {getSourceBadge(workload.source)}
+        {/* Show overall source based on provider/model */}
+        {getSourceBadge(providerSource !== "unknown" ? providerSource : modelSource)}
       </div>
 
       <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[12px]">
         <div>
           <span className="text-ink-faint">Provider:</span>
           <span className="ml-1 font-medium">{workload.provider ?? "—"}</span>
+          {workload.provider && (
+            <span className="ml-1 text-[10px] text-ink-faint">
+              ({providerSource})
+            </span>
+          )}
         </div>
         <div>
           <span className="text-ink-faint">Model:</span>
           <span className="ml-1 font-medium">{workload.model ?? "—"}</span>
+          {workload.model && (
+            <span className="ml-1 text-[10px] text-ink-faint">
+              ({modelSource})
+            </span>
+          )}
         </div>
         <div>
           <span className="text-ink-faint">Monthly requests:</span>
-          <span className="ml-1 font-mono tabular-nums">{workload.monthlyRequests?.toLocaleString() ?? "—"}</span>
+          <span className="ml-1 font-mono tabular-nums">{formatValue(workload.monthlyRequests)}</span>
+          {workload.monthlyRequests !== null && (
+            <span className="ml-1 text-[10px] text-ink-faint">
+              ({getFieldSource(workload.provenance, "monthlyRequests")})
+            </span>
+          )}
         </div>
         <div>
           <span className="text-ink-faint">Input tokens:</span>
-          <span className="ml-1 font-mono tabular-nums">{workload.inputTokensPerRequest?.toLocaleString() ?? "—"}</span>
+          <span className="ml-1 font-mono tabular-nums">{formatValue(workload.inputTokensPerRequest)}</span>
+          {workload.inputTokensPerRequest !== null && (
+            <span className="ml-1 text-[10px] text-ink-faint">
+              ({getFieldSource(workload.provenance, "inputTokensPerRequest")})
+            </span>
+          )}
         </div>
         <div>
           <span className="text-ink-faint">Output tokens:</span>
-          <span className="ml-1 font-mono tabular-nums">{workload.outputTokensPerRequest?.toLocaleString() ?? "—"}</span>
+          <span className="ml-1 font-mono tabular-nums">{formatValue(workload.outputTokensPerRequest)}</span>
+          {workload.outputTokensPerRequest !== null && (
+            <span className="ml-1 text-[10px] text-ink-faint">
+              ({getFieldSource(workload.provenance, "outputTokensPerRequest")})
+            </span>
+          )}
         </div>
         <div>
           <span className="text-ink-faint">Task:</span>
           <span className="ml-1">{workload.taskType ?? "—"}</span>
+          {workload.taskType && (
+            <span className="ml-1 text-[10px] text-ink-faint">
+              ({getFieldSource(workload.provenance, "taskType")})
+            </span>
+          )}
         </div>
         <div>
           <span className="text-ink-faint">Quality:</span>
           <span className="ml-1">{workload.qualityRequirement ?? "—"}</span>
+          {workload.qualityRequirement && (
+            <span className="ml-1 text-[10px] text-ink-faint">
+              ({getFieldSource(workload.provenance, "qualityRequirement")})
+            </span>
+          )}
         </div>
         <div>
           <span className="text-ink-faint">Repeated prefix:</span>
-          <span className="ml-1 font-mono tabular-nums">{workload.repeatedInputPrefixPct ?? "—"}%</span>
+          <span className="ml-1 font-mono tabular-nums">{formatValue(workload.repeatedInputPrefixPct)}%</span>
+          {workload.repeatedInputPrefixPct !== null && (
+            <span className="ml-1 text-[10px] text-ink-faint">
+              ({getFieldSource(workload.provenance, "repeatedInputPrefixPct")})
+            </span>
+          )}
         </div>
         <div>
           <span className="text-ink-faint">Batch eligible:</span>
-          <span className="ml-1 font-mono tabular-nums">{workload.batchEligiblePct ?? "—"}%</span>
+          <span className="ml-1 font-mono tabular-nums">{formatValue(workload.batchEligiblePct)}%</span>
+          {workload.batchEligiblePct !== null && (
+            <span className="ml-1 text-[10px] text-ink-faint">
+              ({getFieldSource(workload.provenance, "batchEligiblePct")})
+            </span>
+          )}
         </div>
       </div>
+
+      {/* Show unknown fields warning */}
+      {(() => {
+        const unknownFields = Object.entries(workload.provenance)
+          .filter(([, v]) => v === "unknown")
+          .map(([k]) => k);
+        if (unknownFields.length > 0) {
+          return (
+            <div key="unknown-warning" className="mt-2 p-2 rounded bg-amber-tint border border-amber/30 text-[11px] text-amber">
+              <span className="font-medium">Missing (please fill in): </span>
+              {unknownFields.join(", ")}
+            </div>
+          );
+        }
+        return null;
+      })()}
     </div>
   );
 }

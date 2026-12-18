@@ -5,9 +5,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { extractWorkload, hashIp, getClientIp } from "@/lib/ai/groq";
-import { rateLimitCheck, reserveBudget, releaseBudget } from "@/lib/rate-limit";
-import { isRateLimitStorageAvailable } from "@/lib/rate-limit";
-
+import { rateLimitCheck, reserveBudget, releaseBudget, isRateLimitStorageAvailable } from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
   // Check if rate limit storage is available
@@ -20,7 +18,14 @@ export async function POST(request: NextRequest) {
 
   // Rate limiting
   const ip = getClientIp(request);
-  const hashedIp = hashIp(ip, process.env.RATE_LIMIT_SECRET ?? "dev-secret");
+  const rateLimitSecret = process.env.RATE_LIMIT_SECRET;
+  if (!rateLimitSecret) {
+    return NextResponse.json(
+      { error: "Rate limit secret not configured" },
+      { status: 500 },
+    );
+  }
+  const hashedIp = hashIp(ip, rateLimitSecret);
 
   const rateLimitResult = await rateLimitCheck(hashedIp);
   if (!rateLimitResult.allowed) {
@@ -97,15 +102,22 @@ export async function POST(request: NextRequest) {
 
     release();
 
+    // Return both valid workloads and errors/warnings for user review
     if (result.errors.length > 0) {
       return NextResponse.json(
-        { success: false, workloads: result.workloads, errors: result.errors, meta: result.meta },
+        {
+          success: false,
+          workloads: result.workloads,
+          errors: result.errors,
+          warnings: result.warnings,
+          meta: result.meta
+        },
         { status: 422 },
       );
     }
 
     return NextResponse.json(
-      { success: true, workloads: result.workloads, errors: [], meta: result.meta },
+      { success: true, workloads: result.workloads, errors: [], warnings: result.warnings, meta: result.meta },
       { status: 200 },
     );
   } catch (error) {

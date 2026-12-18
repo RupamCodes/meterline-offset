@@ -106,9 +106,67 @@ export interface Database {
         };
       };
     };
-      Views: Record<string, never>;
-      Functions: Record<string, never>;
-      Enums: Record<string, never>;
-      CompositeTypes: Record<string, never>;
+    Views: Record<string, never>;
+    Functions: {
+      rate_limit_check_and_increment_ip_hour: {
+        Args: { p_ip_hash: string; p_limit: number };
+        Returns: { allowed: boolean; reset_at?: number };
+      };
+      rate_limit_check_and_increment_global_minute: {
+        Args: { p_limit: number };
+        Returns: { allowed: boolean };
+      };
+      rate_limit_check_and_increment_global_day: {
+        Args: { p_limit: number };
+        Returns: { allowed: boolean };
+      };
+      budget_reserve: {
+        Args: { p_day_key: string; p_amount: number; p_daily_limit: number };
+        Returns: { reserved: boolean; spent?: number; error?: string };
+      };
+      budget_status: {
+        Args: Record<string, never>;
+        Returns: { spent: number };
+      };
+      rate_limit_status_ip_hour: {
+        Args: { p_ip_hash: string };
+        Returns: { used: number; limit: number; remaining: number };
+      };
+      rate_limit_status_global_minute: {
+        Args: Record<string, never>;
+        Returns: { used: number; limit: number; remaining: number };
+      };
+      rate_limit_status_global_day: {
+        Args: Record<string, never>;
+        Returns: { used: number; limit: number; remaining: number };
+      };
+      rate_limit_report_create: {
+        Args: { p_ip_hash: string };
+        Returns: { allowed: boolean };
+      };
+      report_create: {
+        Args: { p_workload: WorkloadLine[]; p_catalog_version: string; p_catalog_verified_at: string };
+        Returns: { id: string; created_at: string };
+      };
+      report_get: {
+        Args: { p_id: string };
+        Returns: {
+          id: string;
+          version: number;
+          catalog_version: string;
+          catalog_verified_at: string;
+          workload: WorkloadLine[];
+          analysis: Record<string, unknown>;
+          totals: Record<string, unknown>;
+          created_at: string;
+        } | null;
+      };
+      lead_create: {
+        Args: { p_email: string; p_report_id?: string | null; p_source: string };
+        Returns: { id: string; created_at: string };
+      };
+    };
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
   };
 }

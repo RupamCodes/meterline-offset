@@ -2,8 +2,10 @@
  * Groq AI adapter for workload extraction.
  * Uses the free-tier `openai/gpt-oss-20b` model.
  * Pure TypeScript — no React dependencies.
+ * Now uses strict Zod validation with provenance tracking.
  */
 import { createHmac } from "crypto";
+import { validateAiExtraction, type AiExtractedLine } from "./validation";
 
 export interface GroqConfig {
   apiKey: string;
@@ -26,22 +28,10 @@ export interface ExtractionRequest {
   maxWorkloads: number;
 }
 
-export interface ExtractedLine {
-  provider: string;
-  model: string;
-  monthlyRequests: number | null;
-  inputTokensPerRequest: number | null;
-  outputTokensPerRequest: number | null;
-  taskType: string | null;
-  qualityRequirement: string | null;
-  repeatedInputPrefixPct: number | null;
-  batchEligiblePct: number | null;
-  source: "inferred" | "explicit" | "unknown";
-}
-
 export interface ExtractionResponse {
-  workloads: ExtractedLine[];
+  workloads: AiExtractedLine[];
   errors: string[];
+  warnings: string[];
   meta: {
     model: string;
     completionTokens: number;
@@ -97,6 +87,7 @@ export async function extractWorkload(
     return {
       workloads: [],
       errors: ["GROQ_API_KEY not configured"],
+      warnings: [],
       meta: { model: cfg.model, completionTokens: 0, promptTokens: 0, truncated: false },
     };
   }
@@ -133,6 +124,7 @@ export async function extractWorkload(
       return {
         workloads: [],
         errors: [`Groq API error: ${error.error?.message ?? response.statusText}`],
+        warnings: [],
         meta: { model: cfg.model, completionTokens: 0, promptTokens: 0, truncated: false },
       };
     }
@@ -142,18 +134,22 @@ export async function extractWorkload(
     const completionTokens = data.usage?.completion_tokens ?? 0;
     const promptTokens = data.usage?.prompt_tokens ?? 0;
 
-    return parseExtractionResponse(content, {
+    // Parse and validate with strict Zod schema
+    const validationResult = parseAndValidateExtraction(content, {
       model: cfg.model,
       completionTokens,
       promptTokens,
       truncated: false,
     });
+
+    return validationResult;
   } catch (error: unknown) {
     clearTimeout(timeoutId);
     if (error instanceof DOMException && error.name === "AbortError") {
       return {
         workloads: [],
         errors: ["Request timeout"],
+        warnings: [],
         meta: { model: cfg.model, completionTokens: 0, promptTokens: 0, truncated: false },
       };
     }
@@ -161,6 +157,7 @@ export async function extractWorkload(
     return {
       workloads: [],
       errors: [`Network error: ${message}`],
+      warnings: [],
       meta: { model: cfg.model, completionTokens: 0, promptTokens: 0, truncated: false },
     };
   }
@@ -168,6 +165,7 @@ export async function extractWorkload(
 
 /**
  * Strict extraction prompt — the LLM must only extract, never calculate or invent.
+ * Now includes provenance tracking for each field.
  */
 const EXTRACTION_SYSTEM_PROMPT = `You are a precise workload extraction tool for LLM cost analysis.
 Your ONLY job is to extract structured workload data from natural language descriptions.
@@ -200,13 +198,23 @@ OUTPUT SCHEMA:
       "qualityRequirement": string | null,
       "repeatedInputPrefixPct": number | null,
       "batchEligiblePct": number | null,
-      "source": "explicit" | "inferred" | "unknown"
+      "provenance": {
+        "provider": "explicit" | "inferred" | "unknown",
+        "model": "explicit" | "inferred" | "unknown",
+        "monthlyRequests": "explicit" | "inferred" | "unknown",
+        "inputTokensPerRequest": "explicit" | "inferred" | "unknown",
+        "outputTokensPerRequest": "explicit" | "inferred" | "unknown",
+        "taskType": "explicit" | "inferred" | "unknown",
+        "qualityRequirement": "explicit" | "inferred" | "unknown",
+        "repeatedInputPrefixPct": "explicit" | "inferred" | "unknown",
+        "batchEligiblePct": "explicit" | "inferred" | "unknown"
+      }
     }
   ]
 }
 
 Each workload object MUST include all fields. Use null for missing/unknown values.
-The "source" field indicates: "explicit" = user stated directly, "inferred" = reasonably inferred, "unknown" = cannot determine.`;
+The "provenance" object indicates for EACH field: "explicit" = user stated directly, "inferred" = reasonably inferred, "unknown" = cannot determine.`;
 
 function buildExtractionPrompt(description: string, maxWorkloads: number): string {
   return `Extract up to ${maxWorkloads} workload(s) from this description:
@@ -216,7 +224,7 @@ function buildExtractionPrompt(description: string, maxWorkloads: number): strin
 Return JSON with the exact schema specified. Do not add any commentary, notes, or extra fields.`;
 }
 
-function parseExtractionResponse(
+function parseAndValidateExtraction(
   content: string,
   meta: { model: string; completionTokens: number; promptTokens: number; truncated: boolean },
 ): ExtractionResponse {
@@ -227,111 +235,18 @@ function parseExtractionResponse(
     return {
       workloads: [],
       errors: ["Invalid JSON response from model"],
+      warnings: [],
       meta: { ...meta, truncated: false },
     };
   }
 
-  // Validate structure
-  if (!parsed || typeof parsed !== "object" || !("workloads" in parsed) || !Array.isArray((parsed as Record<string, unknown>).workloads)) {
-    return {
-      workloads: [],
-      errors: ["Response missing 'workloads' array"],
-      meta: { ...meta, truncated: false },
-    };
-  }
-
-  const workloads = (parsed as Record<string, unknown>).workloads as Record<string, unknown>[];
-
-  // Type guard for workload objects
-  function isWorkloadObject(obj: unknown): obj is Record<string, unknown> {
-    return typeof obj === "object" && obj !== null;
-  }
-  const errors: string[] = [];
-  const validatedWorkloads: ExtractedLine[] = [];
-
-  for (let i = 0; i < workloads.length; i++) {
-    const w = workloads[i];
-    if (!w || typeof w !== "object") {
-      errors.push(`Workload ${i}: not an object`);
-      continue;
-    }
-
-    const validated: ExtractedLine = {
-      provider: validateProvider(w.provider),
-      model: validateModel(w.model),
-      monthlyRequests: validateNumber(w.monthlyRequests),
-      inputTokensPerRequest: validateNumber(w.inputTokensPerRequest),
-      outputTokensPerRequest: validateNumber(w.outputTokensPerRequest),
-      taskType: validateTaskType(w.taskType),
-      qualityRequirement: validateQuality(w.qualityRequirement),
-      repeatedInputPrefixPct: validatePercentage(w.repeatedInputPrefixPct),
-      batchEligiblePct: validatePercentage(w.batchEligiblePct),
-      source: validateSource(w.source),
-    };
-
-    // Check for missing required fields
-    if (validated.provider === null) errors.push(`Workload ${i}: missing provider`);
-    if (validated.model === null) errors.push(`Workload ${i}: missing model`);
-    if (validated.monthlyRequests === null) errors.push(`Workload ${i}: missing monthlyRequests`);
-    if (validated.inputTokensPerRequest === null) errors.push(`Workload ${i}: missing inputTokensPerRequest`);
-    if (validated.outputTokensPerRequest === null) errors.push(`Workload ${i}: missing outputTokensPerRequest`);
-    if (validated.taskType === null) errors.push(`Workload ${i}: missing taskType`);
-    if (validated.qualityRequirement === null) errors.push(`Workload ${i}: missing qualityRequirement`);
-
-    validatedWorkloads.push(validated);
-  }
+  // Validate structure with Zod
+  const validation = validateAiExtraction(parsed);
 
   return {
-    workloads: validatedWorkloads,
-    errors,
+    workloads: validation.validLines,
+    errors: validation.errors,
+    warnings: validation.warnings,
     meta: { ...meta, truncated: false },
   };
-}
-
-type Provider = "openai" | "anthropic" | "google" | "mistral" | "deepseek" | "groq" | "together";
-type TaskType = "chat" | "classification_extraction" | "summarisation" | "code_generation" | "rag_qa" | "agentic_multi_step";
-type QualityRequirement = "frontier_only" | "good_enough" | "cheapest_that_works";
-type Source = "explicit" | "inferred" | "unknown";
-
-function validateProvider(v: unknown): Provider {
-  const valid: Provider[] = ["openai", "anthropic", "google", "mistral", "deepseek", "groq", "together"];
-  if (typeof v === "string" && (valid as readonly string[]).includes(v)) return v as Provider;
-  return "openai";
-}
-
-function validateModel(v: unknown): string {
-  if (typeof v === "string" && v.length > 0) return v;
-  return "";
-}
-
-function validateNumber(v: unknown): number | null {
-  if (typeof v === "number" && Number.isFinite(v) && v >= 0) return Math.round(v);
-  if (typeof v === "string") {
-    const n = Number(v);
-    if (Number.isFinite(n) && n >= 0) return Math.round(n);
-  }
-  return null;
-}
-
-function validatePercentage(v: unknown): number | null {
-  const n = validateNumber(v);
-  if (n !== null && n >= 0 && n <= 100) return n;
-  return null;
-}
-
-function validateTaskType(v: unknown): "chat" | "classification_extraction" | "summarisation" | "code_generation" | "rag_qa" | "agentic_multi_step" | null {
-  const valid = ["chat", "classification_extraction", "summarisation", "code_generation", "rag_qa", "agentic_multi_step"] as const;
-  if (typeof v === "string" && (valid as readonly string[]).includes(v)) return v as "chat" | "classification_extraction" | "summarisation" | "code_generation" | "rag_qa" | "agentic_multi_step";
-  return null;
-}
-
-function validateQuality(v: unknown): "frontier_only" | "good_enough" | "cheapest_that_works" | null {
-  const valid = ["frontier_only", "good_enough", "cheapest_that_works"] as const;
-  if (typeof v === "string" && (valid as readonly string[]).includes(v)) return v as "frontier_only" | "good_enough" | "cheapest_that_works";
-  return null;
-}
-
-function validateSource(v: unknown): "explicit" | "inferred" | "unknown" {
-  if (v === "explicit" || v === "inferred" || v === "unknown") return v;
-  return "unknown";
 }

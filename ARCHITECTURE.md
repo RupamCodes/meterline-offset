@@ -2,7 +2,7 @@
 
 ## Overview
 
-Phase 1 establishes a clean separation between the domain layer (pure TypeScript) and the UI layer (React/Next.js). Phase 2 adds a deterministic cost optimization engine, a task-specific quality matrix, a re-verified pricing catalog v2, and a functional results view. The domain layer remains testable in pure Node.js and reusable by server-side AI intake in future phases.
+Phase 1 establishes a clean separation between the domain layer (pure TypeScript) and the UI layer (React/Next.js). Phase 2 adds a deterministic cost optimization engine, a task-specific quality matrix, a re-verified pricing catalog v2, and a functional results view. Phase 3B adds AI-powered workload intake with strict validation, atomic server-side rate limiting with token budgeting, and durable report persistence. The domain layer remains testable in pure Node.js and reusable by server-side AI intake.
 
 ## Directory Structure
 
@@ -11,6 +11,9 @@ src/
 ├── app/                    # Next.js App Router
 │   ├── layout.tsx          # Root layout with shared nav/footer
 │   ├── page.tsx            # Landing page with verified pricing table
+│   ├── api/                # Server-side API routes (Phase 3B)
+│   │   ├── intake/route.ts # AI workload extraction (Groq)
+│   │   └── reports/route.ts # Report creation & persistence (Supabase)
 │   ├── workload/           # Workload editor route
 │   │   ├── layout.tsx
 │   │   └── page.tsx        # Client component
@@ -21,7 +24,8 @@ src/
 │   ├── workload/           # Workload-specific components
 │   │   ├── drafts.ts       # Draft state type & helpers
 │   │   ├── line-editor-card.tsx
-│   │   └── field.tsx       # Input, Select, Card, Badge components
+│   │   ├── field.tsx       # Input, Select, Card, Badge components
+│   │   └── ai-intake.tsx   # AI-powered workload extraction UI (Phase 3B)
 │   └── results/            # Results-specific components (Phase 2)
 │       ├── summary-tiles.tsx
 │       ├── line-card.tsx
@@ -29,6 +33,13 @@ src/
 │       ├── assumptions.tsx
 │       ├── format.ts
 │       └── types.ts
+├── lib/                    # Server-side utilities (Phase 3B)
+│   ├── ai/
+│   │   ├── groq.ts         # Groq AI adapter with strict validation
+│   │   ├── validation.ts   # Zod schemas for AI extraction with provenance
+│   │   └── validation.test.ts
+│   ├── rate-limit.ts       # Atomic rate limiting & budget enforcement (Supabase RPC)
+│   └── rate-limit.test.ts
 └── domain/                 # Pure TypeScript, no React deps
     ├── pricing/
     │   ├── index.ts        # Catalog v2, providers, tiers, isRecommendable
@@ -37,7 +48,9 @@ src/
     │   └── quality.ts
     ├── cost/               # Deterministic cost engine (Phase 2)
     │   ├── engine.ts
-    │   └── engine.test.ts
+    │   ├── engine.test.ts
+    │   ├── engine.edge.test.ts
+    │   └── engine.defects.test.ts
     └── workload/
         ├── schema.ts       # Zod workload line/document schemas
         ├── persistence.ts  # Versioned localStorage envelope
@@ -45,6 +58,10 @@ src/
         ├── drafts-schema.ts
         ├── drafts.test.ts
         └── ids.ts
+supabase/
+└── migrations/
+    ├── 001_rate_limits.sql # Rate limit tables, atomic RPC functions
+    └── 002_reports.sql     # Reports & leads tables, RPC functions
 ```
 
 ## Key Files
@@ -55,10 +72,17 @@ src/
 | `src/domain/suitability/quality.ts` | Task × quality → minimum tier, hard compatibility checks, candidates ranked by standard monthly cost |
 | `src/domain/cost/engine.ts` | Deterministic optimization: cohorts, cache, batch, routing, Meterline sim |
 | `src/domain/workload/persistence.ts` | Versioned envelope + loadPriority (newer autosave beats older save) |
+| `src/lib/ai/validation.ts` | Strict Zod validation for AI extraction with per-field provenance |
+| `src/lib/ai/groq.ts` | Groq API adapter with structured output and provenance |
+| `src/lib/rate-limit.ts` | Atomic rate limiting (IP/global), token budget ($5/day ceiling) via Supabase RPC |
+| `src/app/api/intake/route.ts` | POST /api/intake — AI extraction endpoint with rate limiting & budget |
+| `src/app/api/reports/route.ts` | POST /api/reports — Server-recalculated report creation with validation |
+| `supabase/migrations/001_rate_limits.sql` | Atomic rate limit & budget tables/functions with service-role only access |
+| `supabase/migrations/002_reports.sql` | Reports & leads with allowlisted fields, service-role only access |
 | `src/app/results/page.tsx` | Results view: reads storage → runs engine → renders breakdown |
 | `src/components/results/breakdown-bar.tsx` | Accessible stacked bar + data-table mirror |
 | `.github/workflows/ci.yml` | Lint → typecheck → test on every push |
-| `vitest.config.ts` | Test configuration |
+| `vitest.config.ts` | Test configuration with path aliases |
 
 ## Data Boundaries
 
@@ -71,8 +95,15 @@ src/
 
 ### UI Layer
 
-- **Workload:** `LineDraft`, `draftFromLine`, `validateDraft`, `patchDraft`
+- **Workload:** `LineDraft`, `draftFromLine`, `validateDraft`, `patchDraft`, `AiExtractedLine` (with provenance)
 - **Results:** `LineAnalysis`, `WorkloadTotals`, `ResultsPayload`, `SummaryTiles`, `LineCard`, `BreakdownBar`, `AssumptionsPanel`
+
+### Server/Infra (Phase 3B)
+
+- **Rate Limiting:** IP hourly (5/hr), global minute (5/min), global daily (40/day) — atomic via Supabase RPC
+- **Budget:** Daily ceiling $5.00, per-request max $0.10 — atomic reservation via Supabase RPC
+- **Reports:** Immutable snapshots under UUID, server-side recalculation, allowlisted fields only
+- **AI Validation:** Zod schemas reject invented providers/models, blank numbers, out-of-range values; tracks per-field provenance (explicit/inferred/unknown)
 
 ## State Management
 
@@ -124,7 +155,36 @@ src/
 - Breakdown bar: visual + accessible data table; segments telescope to baseline − optimized
 - Assumptions panel with explicit engine parameters and source URLs
 
-## Test Coverage (103 tests)
+## Phase 3B Deliverables
+
+### AI Workload Intake (Groq)
+- **Model:** `openai/gpt-oss-20b` (free tier, structured JSON output)
+- **Validation:** Strict Zod schema with canonical provider/model catalog
+- **Provenance:** Per-field tracking (explicit/inferred/unknown) — no silent defaults
+- **Frontend:** Cards show source badges, unknown fields highlighted for user completion
+- **Error handling:** Invalid extractions returned for review, not discarded
+
+### Atomic Rate Limiting & Budget (Supabase)
+- **IP hourly:** 5 requests/hour per hashed IP
+- **Global minute:** 5 requests/minute
+- **Global daily:** 40 requests/day
+- **Budget:** $5.00 daily ceiling, $0.10 max/request
+- **Atomicity:** Single-transaction check-and-increment via conditional UPDATE
+- **Security:** Service-role only table access; RPC execute granted to service_role only
+- **Fail-closed:** Any Supabase error → deny request
+
+### Report Persistence (Supabase)
+- **Immutable snapshots:** UUID, catalog version, workload, analysis, totals
+- **Server-side recalculation:** Cost engine runs on API layer, results stored
+- **Allowlisting:** Only canonical fields stored — no unknown properties or PII
+- **RLS:** Service-role only; no public read policies
+- **Rate limited:** 10 report creations/hour per IP
+
+### SQL Migrations
+- `001_rate_limits.sql`: Tables (rate_limit_ip_hour, rate_limit_global_minute, rate_limit_global_day, budget_daily) + atomic RPC functions + cleanup
+- `002_reports.sql`: Tables (reports, leads) + RPC functions (report_create, report_get, lead_create, rate_limit_report_create) + RLS + grants
+
+## Test Coverage (138 tests)
 
 | Category | Tests |
 | --- | --- |
@@ -133,12 +193,14 @@ src/
 | Persistence | 16 |
 | Drafts (UUIDs, blank/zero, reload, storage failure) | 25 |
 | Cost engine (15+ hand-calculated) | 35 |
+| AI validation (strict, provenance, regression) | 13 |
+| Rate limiting & budget (atomic, fail-closed) | 14 |
 
 ## CI / Build
 
 ```bash
 pnpm lint       # ESLint
 pnpm typecheck  # tsc --noEmit
-pnpm test       # Vitest (103 tests)
-pnpm build      # Next.js production build (4 routes)
+pnpm test       # Vitest (138 tests)
+pnpm build      # Next.js production build (6 routes)
 ```
