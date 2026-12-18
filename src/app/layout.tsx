@@ -50,6 +50,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               >
                 Workload editor
               </Link>
+              <Link
+                href="/results"
+                className="rounded-md border border-teal px-3 py-1.5 font-medium text-teal-deep transition-colors hover:bg-teal-tint"
+              >
+                Results
+              </Link>
             </nav>
           </div>
         </header>

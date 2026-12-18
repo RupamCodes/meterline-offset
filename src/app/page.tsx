@@ -147,7 +147,7 @@ export default function HomePage() {
             {
               n: "03",
               t: "Interrogate",
-              d: "The cost engine (Phase 2) shows where spend concentrates and which moves — caching, batching, model routing — pay for themselves.",
+              d: "A deterministic cost engine prices every line against the verified catalog and shows which moves — caching, batching, model routing — pay for themselves, without double-counting.",
             },
           ].map((s) => (
             <article key={s.n} className="bg-paper-raised p-6">
@@ -172,10 +172,8 @@ export default function HomePage() {
           <p className="max-w-2xl text-[15px] leading-relaxed text-ink-soft">
             Rates below were checked against each provider&apos;s published pricing on{" "}
             {CATALOG.meta.verifiedAt} — where the source publishes numbers. Anything it
-            could not verify is shown as &ldquo;not published&rdquo; (currently one
-            entry, Llama 3.3 70B on Groq) and is never estimated. Currency: USD, per
-            million tokens. Full catalog coverage and task-specific tier
-            recommendations are a Phase 2 deliverable.
+            could not verify is shown as &ldquo;not published&rdquo; and is never
+            estimated. Currency: USD, per million tokens.
           </p>
         </div>
 
@@ -257,11 +255,20 @@ export default function HomePage() {
               prices, long-context tiers, peak-hour pricing and batch rates.
             </p>
           </article>
-          <article className="rounded-xl border border-dashed border-line-strong bg-paper p-6">
+          <article className="rounded-xl border border-line bg-paper-raised p-6">
+            <h3 className="font-display text-lg font-semibold">Results &amp; recommendations</h3>
+            <p className="mt-2 text-[14px] leading-relaxed text-ink-soft">
+              A functional analysis view: current vs optimized spend, monthly and
+              annual savings, per-workload recommendations, a transparent savings
+              breakdown, and the assumptions behind every number. No email or
+              account required.
+            </p>
+          </article>
+          <article className="rounded-xl border-dashed border-line-strong bg-paper p-6">
             <h3 className="font-display text-lg font-semibold">Next up</h3>
             <p className="mt-2 text-[14px] leading-relaxed text-ink-soft">
-              The deterministic cost engine, plain-English intake and report generation
-              arrive in later phases. Plain-English intake is not available in this build.
+              Plain-English intake and report generation arrive in later phases.
+              Plain-English intake is not available in this build.
             </p>
           </article>
         </div>

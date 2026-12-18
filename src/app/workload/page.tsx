@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { LineEditorCard } from "@/components/workload/line-editor-card";
 import { Badge, Card } from "@/components/workload/field";
 import {
@@ -27,6 +28,7 @@ type Notice =
   | null;
 
 export default function WorkloadPage() {
+  const router = useRouter();
   // Hydration is synchronous in a layout effect; until it finishes the editor
   // renders nothing (empty state), so an initial draft can never overwrite
   // stored state.
@@ -149,6 +151,33 @@ export default function WorkloadPage() {
     }
   }, [drafts, storage]);
 
+  const handleAnalyze = useCallback(() => {
+    const coerced = coerceDraftsToLines(drafts);
+    if (!coerced.ok) {
+      setSaveIssues(coerced.issues);
+      return;
+    }
+    const document = {
+      version: 1 as const,
+      updatedAt: new Date().toISOString(),
+      lines: coerced.lines,
+    };
+    const ok = saveDocument(storage, document);
+    setSaveIssues(null);
+    if (ok) setSavedAt(new Date().toLocaleTimeString());
+    // The results page reads the freshest state from storage, so a
+    // successful save means it will show exactly what was just validated.
+    // On a refused write the user stays on the editor with the error
+    // notice — results are never shown from stale storage.
+    if (ok) router.push("/results");
+    else {
+      setNotice({
+        kind: "error",
+        text: "The browser refused the write, so this draft was not persisted. Results need a saved workload — analyze again once storage is available.",
+      });
+    }
+  }, [drafts, storage, router]);
+
   if (!hydrated) return null;
 
   return (
@@ -234,9 +263,16 @@ export default function WorkloadPage() {
           <button
             type="button"
             onClick={handleSave}
-            className="rounded-md bg-teal px-5 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-colors hover:bg-teal-deep"
+            className="rounded-md border border-teal px-4 py-2.5 text-[14px] font-semibold text-teal-deep transition-colors hover:bg-teal-tint"
           >
             Save draft
+          </button>
+          <button
+            type="button"
+            onClick={handleAnalyze}
+            className="rounded-md bg-teal px-5 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-colors hover:bg-teal-deep"
+          >
+            Analyze →
           </button>
         </div>
       </div>
