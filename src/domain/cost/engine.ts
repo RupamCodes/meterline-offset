@@ -30,7 +30,6 @@ import {
   CATALOG,
   priceValue,
   type ModelPricing,
-  type ProviderId,
 } from "../pricing";
 import {
   eligibleCandidates,
@@ -39,108 +38,13 @@ import {
   type Candidate,
 } from "../suitability/quality";
 import type { WorkloadLine } from "../workload/schema";
-
-// —————————————————————————————————————————————————————————————————————————
-// Documented assumptions (see PRICING_SOURCES.md § "Engine assumptions").
-// These are deliberately conservative and deterministic; changing a value
-// here changes every result, which is exactly what a reviewer wants.
-// —————————————————————————————————————————————————————————————————————————
-export const ENGINE = {
-  /**
-   * Share of the repeated-prefix tokens that read from a warm cache on a
-   * given request (5-minute TTL). The remainder pay the cache-write price
-   * when the cache was cold. This is NOT the repeatedInputPrefixPct.
-   */
-  cacheHitRatio: 0.6,
-  /**
-   * Explicitly documented share of real-time requests routed to the
-   * cheaper eligible model in the "routing" scenario. The user's workload
-   * editor does not currently capture a per-line routing share, so the
-   * engine uses this fixed reference value and reports it as an assumption
-   * in the results.
-   */
-  routingSharePct: 50,
-  /**
-   * DeepSeek publishes off-peak and peak (×2) rates. Blended peak-hour
-   * share assuming uniform weekly traffic: peak = 7 h × 5 weekdays
-   * (01:00–04:00 + 06:00–10:00 UTC Mon–Fri) out of 168 h.
-   */
-  deepseekPeakHourShare: (7 * 5) / (24 * 7),
-  /**
-   * Simulated Meterline committed-capacity discount, applied separately on
-   * top of optimized spend, on the assumption that 100% of the optimized
-   * API spend would qualify. Hypothetical — not a provider price.
-   */
-  meterlineDiscountPct: 20,
-  meterlineEligibleSpendShare: 1.0,
-} as const;
-
-export const METERS_PER_MILLION = 1_000_000;
-
-// —————————————————————————————————————————————————————————————
-// Price selection for one (model, token class) — pure functions.
-// —————————————————————————————————————————————————————————————
-
-/** Long-context tier active for this average prompt length? */
-function inLongTier(model: ModelPricing, avgInput: number): boolean {
-  return model.longContext !== undefined && avgInput > model.longContext.thresholdTokens;
-}
-
-/** Standard input price, honoring the long-context tier. Unknown → null. */
-function inputPriceFor(model: ModelPricing, avgIn: number): number | null {
-  return inLongTier(model, avgIn) ? priceValue(model.longContext!.input) : priceValue(model.input);
-}
-
-function outputPriceFor(model: ModelPricing, avgIn: number): number | null {
-  return inLongTier(model, avgIn) ? priceValue(model.longContext!.output) : priceValue(model.output);
-}
-
-/** Cache-read price; the long tier carries its own published rate when set. */
-function cacheReadPriceFor(model: ModelPricing, avgIn: number): number | null {
-  if (inLongTier(model, avgIn) && model.longContext!.cacheRead !== undefined) {
-    return priceValue(model.longContext!.cacheRead);
-  }
-  return model.cache?.read !== undefined ? priceValue(model.cache.read) : null;
-}
-
-/** 5-minute cache-write price; null when the provider publishes no separate write price. */
-function cacheWritePriceFor(model: ModelPricing): number | null {
-  return model.cache?.write5m !== undefined ? priceValue(model.cache.write5m) : null;
-}
-
-/** Batch rates; null when the model publishes no batch price. */
-function batchPriceFor(model: ModelPricing, avgIn: number): { input: number; output: number } | null {
-  if (inLongTier(model, avgIn) && model.longContext!.batch) {
-    const bi = priceValue(model.longContext!.batch.input);
-    const bo = priceValue(model.longContext!.batch.output);
-    if (bi !== null && bo !== null) return { input: bi, output: bo };
-  }
-  if (!model.batch) return null;
-  const bi = priceValue(model.batch.input);
-  const bo = priceValue(model.batch.output);
-  if (bi === null || bo === null) return null;
-  return { input: bi, output: bo };
-}
-
-/**
- * DeepSeek time-of-day blending: base (off-peak) rate blended with the peak
- * rate using the documented uniform-week assumption. No peak rate → base.
- */
-function blended(base: number, peak: number | null): number {
-  if (peak === null) return base;
-  return base * (1 - ENGINE.deepseekPeakHourShare) + peak * ENGINE.deepseekPeakHourShare;
-}
-
-/** Blended off/peak standard rates for a model. */
-function stdRates(model: ModelPricing, avgIn: number): { inP: number; outP: number } | null {
-  const inP = inputPriceFor(model, avgIn);
-  const outP = outputPriceFor(model, avgIn);
-  if (inP === null || outP === null) return null;
-  return {
-    inP: blended(inP, model.peak ? priceValue(model.peak.input) : null),
-    outP: blended(outP, model.peak ? priceValue(model.peak.output) : null),
-  };
-}
+import {
+  priceRealtimeCohort,
+  priceBatchCohort,
+  hasBatchPrice,
+  isCacheEligible,
+  ENGINE,
+} from "./rates";
 
 // —————————————————————————————————————————————————————————————
 // Cohort math. The line's requests are split ONCE:
@@ -152,59 +56,7 @@ function stdRates(model: ModelPricing, avgIn: number): { inP: number; outP: numb
 
 export type FeatureFlags = { cache: boolean; batch: boolean };
 
-/** Real-time-cohort cost on one model with a feature subset. */
-function realtimeCost(
-  model: ModelPricing,
-  requests: number,
-  avgIn: number,
-  avgOut: number,
-  prefixPct: number,
-  useCache: boolean,
-): number | null {
-  if (requests === 0) return 0;
-  const rates = stdRates(model, avgIn);
-  if (rates === null) return null;
-  let inputCost: number;
-  if (useCache && prefixPct > 0 && cacheReadPriceFor(model, avgIn) !== null) {
-    const repeated = avgIn * (prefixPct / 100);
-    const nonRepeated = avgIn - repeated;
-    const readBase = cacheReadPriceFor(model, avgIn)!;
-    const readPeak =
-      model.provider === "deepseek" && model.cache?.peakCacheRead !== undefined
-        ? priceValue(model.cache.peakCacheRead)
-        : null;
-    const readP = blended(readBase, readPeak);
-    // Cold writes: Anthropic publishes a write price; providers without
-    // one bill the first use at the standard input rate (not cheaper).
-    const writeP = cacheWritePriceFor(model);
-    const coldP = writeP !== null ? blended(writeP, null) : rates.inP;
-    const hit = ENGINE.cacheHitRatio;
-    inputCost = (nonRepeated * rates.inP + repeated * (readP * hit + coldP * (1 - hit))) * requests;
-  } else {
-    inputCost = avgIn * rates.inP * requests;
-  }
-  return (inputCost + avgOut * rates.outP * requests) / METERS_PER_MILLION;
-}
-
-/** Batch-cohort cost on one model: published batch rates, else standard
- *  fallback (no discount invented for an unsupported feature). */
-function batchCohortCost(
-  model: ModelPricing,
-  batchRequests: number,
-  avgIn: number,
-  avgOut: number,
-): number | null {
-  if (batchRequests === 0) return 0;
-  const b = batchPriceFor(model, avgIn);
-  if (b !== null) {
-    // Published batch rates already embed the provider's batch discount;
-    // nothing else is stacked on this cohort.
-    return ((avgIn * b.input + avgOut * b.output) * batchRequests) / METERS_PER_MILLION;
-  }
-  const rates = stdRates(model, avgIn);
-  if (rates === null) return null;
-  return ((avgIn * rates.inP + avgOut * rates.outP) * batchRequests) / METERS_PER_MILLION;
-}
+export const NONE: FeatureFlags = { cache: false, batch: false };
 
 /**
  * Total monthly cost of a line priced on `model` with a feature subset.
@@ -224,17 +76,35 @@ export function lineCostOnModel(
   if (features.batch) {
     // Batch-eligible requests leave the real-time cohort entirely; the
     // real-time cohort prices only the non-batch requests.
-    rt = realtimeCost(model, rtReq, avgIn, avgOut, line.repeatedInputPrefixPct, features.cache);
+    rt = priceRealtimeCohort(
+      model,
+      rtReq,
+      avgIn,
+      avgOut,
+      line.repeatedInputPrefixPct,
+      features.cache,
+      ENGINE.cacheHitRatio,
+      ENGINE.deepseekPeakHourShare,
+    )?.cost ?? null;
   } else {
     // No batch feature: every request is real-time; the batch-eligible
     // share is simply not moved to batch pricing.
-    rt = realtimeCost(model, monthlyRequests, avgIn, avgOut, line.repeatedInputPrefixPct, features.cache);
+    rt = priceRealtimeCohort(
+      model,
+      monthlyRequests,
+      avgIn,
+      avgOut,
+      line.repeatedInputPrefixPct,
+      features.cache,
+      ENGINE.cacheHitRatio,
+      ENGINE.deepseekPeakHourShare,
+    )?.cost ?? null;
   }
   if (rt === null) return null;
 
   if (!features.batch) return rt;
 
-  const bc = batchCohortCost(model, batchReq, avgIn, avgOut);
+  const bc = priceBatchCohort(model, batchReq, avgIn, avgOut, ENGINE.deepseekPeakHourShare);
   if (bc === null) return null;
   return rt + bc;
 }
@@ -262,14 +132,30 @@ export function lineCostRouting(
   const stayRTReq = Math.floor(rtReq * (1 - share));
   const routeRTReq = rtReq - stayRTReq;
 
-  const stayRT = realtimeCost(
-    stayModel, stayRTReq, avgIn, avgOut, line.repeatedInputPrefixPct, features.cache,
-  );
-  const routeRT = realtimeCost(routeModel, routeRTReq, avgIn, avgOut, 0, false);
+  const stayRT = priceRealtimeCohort(
+    stayModel,
+    stayRTReq,
+    avgIn,
+    avgOut,
+    line.repeatedInputPrefixPct,
+    features.cache,
+    ENGINE.cacheHitRatio,
+    ENGINE.deepseekPeakHourShare,
+  )?.cost ?? null;
+  const routeRT = priceRealtimeCohort(
+    routeModel,
+    routeRTReq,
+    avgIn,
+    avgOut,
+    0, // routed share has no repeated prefix by construction
+    false, // no cache on routed share
+    ENGINE.cacheHitRatio,
+    ENGINE.deepseekPeakHourShare,
+  )?.cost ?? null;
   if (stayRT === null || routeRT === null) return null;
   let bc: number | null = 0;
   if (features.batch) {
-    bc = batchCohortCost(stayModel, batchReq, avgIn, avgOut);
+    bc = priceBatchCohort(stayModel, batchReq, avgIn, avgOut, ENGINE.deepseekPeakHourShare);
     if (bc === null) return null;
   }
   return stayRT + routeRT + bc;
@@ -345,15 +231,12 @@ interface Combo {
 
 function usableFeatures(model: ModelPricing, line: WorkloadLine, want: FeatureFlags): FeatureFlags {
   // Cache is usable only when the model publishes a cache-read price AND the
-  // line has a repeated prefix. Batch is usable only when the line has a
-  // batch-eligible share AND the model publishes batch prices — a model with
-  // no batch price cannot actually batch, so "batch" is not a feature for it
-  // (its batch-eligible cohort simply runs real-time at standard rates).
-  const hasBatchPrice = model.batch !== undefined || model.longContext?.batch !== undefined;
-  return {
-    cache: want.cache && cacheReadPriceFor(model, line.inputTokensPerRequest) !== null && line.repeatedInputPrefixPct > 0,
-    batch: want.batch && line.batchEligiblePct > 0 && hasBatchPrice,
-  };
+  // line has a repeated prefix AND the model is cache-eligible at this prompt length.
+  // Batch is usable only when the line has a batch-eligible share AND the model
+  // publishes batch prices.
+  const cacheUsable = want.cache && isCacheEligible(model, line.inputTokensPerRequest) && line.repeatedInputPrefixPct > 0;
+  const batchUsable = want.batch && line.batchEligiblePct > 0 && hasBatchPrice(model, line.inputTokensPerRequest);
+  return { cache: cacheUsable, batch: batchUsable };
 }
 
 export function analyzeLine(line: WorkloadLine): LineAnalysis {
@@ -385,7 +268,7 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
   const comboFeatures = (m: ModelPricing, routing: boolean): FeatureFlags =>
     // Caching is applied to the stay cohort only, so its usability is
     // decided by the stay model's published cache price; batch usability
-    // is decided by the line's batch-eligible share alone.
+    // is decided by the line's batch-eligible share and the stay model's batch price.
     usableFeatures(routing ? current! : m, line, { cache: true, batch: true });
 
   const combos: Combo[] = [];
@@ -480,7 +363,7 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
       `Batch ${line.batchEligiblePct}% of requests on ${current.displayName}`,
       lineCostOnModel(current, line, { cache: false, batch: true }),
       [
-        current.batch
+        hasBatchPrice(current, line.inputTokensPerRequest)
           ? "Published batch rates apply to the batch-eligible cohort only; no cache discount is stacked on that cohort."
           : "This model has no published batch price — its batch-eligible cohort falls back to standard rates, so no batch discount is claimed.",
       ],
@@ -532,7 +415,7 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
     }
     if (best.features.batch) {
       reasons.push(
-        `${line.batchEligiblePct}% batch-eligible requests are priced at ${finalModel?.batch ? "the published batch rates" : "standard rates (no published batch price — no discount invented)"} and never also get a cache discount.`,
+        `${line.batchEligiblePct}% batch-eligible requests are priced at ${hasBatchPrice(finalModel!, line.inputTokensPerRequest) ? "the published batch rates" : "standard rates (no published batch price — no discount invented)"} and never also get a cache discount.`,
       );
     }
     if (Math.abs(residual) > 1e-9) {
@@ -600,3 +483,4 @@ export function analyzeWorkload(lines: readonly WorkloadLine[]): {
 // Re-exported for tests and the UI layer.
 export { lineCostOnModel as lineCost, lineCostRouting as routingCost };
 export { CATALOG };
+export { ENGINE };

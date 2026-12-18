@@ -10,6 +10,13 @@ export interface WorkloadTotals {
   annualSavings: number | null;
   meterlineMonthly: number | null;
   meterlineSavingsMonthly: number | null;
+  /** Aggregated savings breakdown from all lines (optional for backward compat). */
+  savingsBreakdown?: {
+    model: number;
+    cache: number;
+    batch: number;
+    residual: number;
+  };
 }
 
 export interface ResultsPayload {

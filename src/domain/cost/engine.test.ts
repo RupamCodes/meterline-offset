@@ -18,7 +18,6 @@
 import { describe, expect, it } from "vitest";
 import {
   ENGINE,
-  lineCost,
   lineCostOnModel,
   routingCost,
   analyzeLine,
@@ -27,11 +26,8 @@ import {
 } from "./engine";
 import { eligibleCandidates } from "../suitability/quality";
 import type { ModelPricing } from "../pricing";
-import {
-  modelById,
-  priceValue,
-} from "../pricing";
-import type { WorkloadLine, TaskType, QualityRequirement } from "../workload/schema";
+import { modelById } from "../pricing";
+import type { WorkloadLine } from "../workload/schema";
 
 const LINE_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
@@ -388,7 +384,7 @@ describe("12 · no double-counting", () => {
     // Independently: real-time cohort (500 req) with cache + batch cohort (500 req) at batch rates,
     // with NO cache discount on the batch cohort.
     const rt = lineCostOnModel(sonnet, { ...line, batchEligiblePct: 0, monthlyRequests: 500 }, { cache: true, batch: false })!;
-    const bc = lineCostOnModel(sonnet, { ...line, repeatedInputPrefixPct: 0, batchEligiblePct: 0, monthlyRequests: 500 }, NONE)!;
+    lineCostOnModel(sonnet, { ...line, repeatedInputPrefixPct: 0, batchEligiblePct: 0, monthlyRequests: 500 }, NONE)!;
     // batch cohort at batch rates:
     const batchRates = 1000 * 1.0 + 500 * 5.0; // in@1.0 out@5.0
     const expected = rt + (batchRates * 500) / 1e6;

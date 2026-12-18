@@ -14,11 +14,11 @@ import {
   TIER_LEVELS,
   isRecommendable,
   modelById,
-  priceValue,
   type ModelPricing,
   type ModelTier,
   CATALOG,
 } from "../pricing";
+import { inputPrice, outputPrice } from "../cost/rates";
 
 /** Ordinal strength: index 0 (frontier) is the strongest tier. */
 const TIER_RANK: Record<ModelTier, number> = TIER_LEVELS.reduce(
@@ -156,8 +156,8 @@ export function eligibleCandidates(
   for (const m of CATALOG.models) {
     const check = isCompatible(m, inputTokens, outputTokens, taskType, quality);
     if (!check.ok) continue;
-    const inPrice = priceValue(m.input);
-    const outPrice = priceValue(m.output);
+    const inPrice = inputPrice(m, inputTokens);
+    const outPrice = outputPrice(m, inputTokens);
     const standardMonthly =
       inPrice !== null && outPrice !== null
         ? ((inputTokens * inPrice + outputTokens * outPrice) * monthlyRequests) / 1_000_000

@@ -88,6 +88,10 @@ export interface ModelPricing {
     output: Price;
     /** Cache-read price at the long tier, where the source publishes it separately. */
     cacheRead?: Price;
+    /** 5-minute cache-write price at the long tier. */
+    cacheWrite5m?: Price;
+    /** 1-hour cache-write price at the long tier. */
+    cacheWrite1h?: Price;
     /** Batch price at the long tier, where the source publishes it separately. */
     batch?: { input: Price; output: Price };
   };
@@ -162,8 +166,6 @@ const VERIFIED_AT = "2026-12-18";
 const usd = (value: number, note?: string): Price =>
   note ? { value, note } : { value };
 
-const unknown = (note?: string): Price => ({ state: "unknown", ...(note ? { note } : {}) });
-
 type CatalogModelDraft = Omit<ModelPricing, "source"> & {
   /** Set to false when the entry's price is not published and therefore
    *  could not be verified. The map below turns this into
@@ -176,7 +178,7 @@ const CATALOG_MODELS: readonly CatalogModelDraft[] = [
   // Current pricing page lists GPT-6 / GPT-5.5 / GPT-5.4 / GPT-5.2 /
   // GPT-5.1 / GPT-4.x generations. O-series models (o3, o4-mini) are no
   // longer listed on the current page and have been dropped from the
-  // catalog.
+  // catalog. Batch pricing available for all models.
   {
     provider: "openai",
     publisher: "OpenAI",
@@ -188,6 +190,7 @@ const CATALOG_MODELS: readonly CatalogModelDraft[] = [
     input: usd(1.75),
     output: usd(14.0),
     cache: { read: usd(0.175, "cached input") },
+    batch: { input: usd(0.875), output: usd(7.0) },
   },
   {
     provider: "openai",
@@ -200,6 +203,7 @@ const CATALOG_MODELS: readonly CatalogModelDraft[] = [
     input: usd(1.25),
     output: usd(10.0),
     cache: { read: usd(0.125, "cached input") },
+    batch: { input: usd(0.625), output: usd(5.0) },
   },
   {
     provider: "openai",
@@ -212,7 +216,7 @@ const CATALOG_MODELS: readonly CatalogModelDraft[] = [
     input: usd(0.75),
     output: usd(4.5),
     cache: { read: usd(0.075, "cached input") },
-    batch: { input: usd(0.375), output: usd(2.25), },
+    batch: { input: usd(0.375), output: usd(2.25) },
   },
   {
     provider: "openai",
@@ -225,6 +229,7 @@ const CATALOG_MODELS: readonly CatalogModelDraft[] = [
     input: usd(0.2),
     output: usd(1.25),
     cache: { read: usd(0.02, "cached input") },
+    batch: { input: usd(0.1), output: usd(0.625) },
   },
   {
     provider: "openai",
@@ -302,6 +307,7 @@ const CATALOG_MODELS: readonly CatalogModelDraft[] = [
       input: usd(0.5, "prompts over 100,000 tokens"),
       output: usd(2.5, "prompts over 100,000 tokens"),
       cacheRead: usd(0.05, "cache hit, prompts over 100,000 tokens"),
+      cacheWrite5m: usd(0.625, "5-minute cache write, prompts over 100,000 tokens"),
       batch: {
         input: usd(0.25, "batch, prompts over 100,000 tokens"),
         output: usd(1.25, "batch, prompts over 100,000 tokens"),
@@ -504,6 +510,18 @@ const CATALOG_MODELS: readonly CatalogModelDraft[] = [
   {
     provider: "groq",
     publisher: "Groq (hosted)",
+    modelId: "groq-gpt-oss-20b",
+    displayName: "GPT-OSS 20B (hosted)",
+    family: "GPT-OSS",
+    tier: "lightweight",
+    availability: "ga",
+    input: usd(0.17),
+    output: usd(0.36),
+    limits: { contextTokens: 131_072 },
+  },
+  {
+    provider: "groq",
+    publisher: "Groq (hosted)",
     modelId: "groq-qwen3.8-27b",
     displayName: "Qwen3.8-27B (hosted)",
     family: "Qwen",
@@ -525,6 +543,7 @@ const CATALOG_MODELS: readonly CatalogModelDraft[] = [
     availability: "ga",
     input: usd(0.24),
     output: usd(0.96),
+    cache: { read: usd(0.0048, "cached input") },
     limits: { contextTokens: 1_000_000 },
   },
   {
@@ -537,6 +556,7 @@ const CATALOG_MODELS: readonly CatalogModelDraft[] = [
     availability: "ga",
     input: usd(3.0),
     output: usd(15.0),
+    cache: { read: usd(0.3, "cached input") },
     limits: { contextTokens: 1_048_576 },
   },
   {
@@ -549,6 +569,7 @@ const CATALOG_MODELS: readonly CatalogModelDraft[] = [
     availability: "ga",
     input: usd(1.26),
     output: usd(3.96),
+    cache: { read: usd(0.234, "cached input") },
     limits: { contextTokens: 1_048_576 },
   },
   {
@@ -617,7 +638,7 @@ export const PROVIDER_MODELS: Record<ProviderId, readonly string[]> = {
   ],
   mistral: ["mistral-large-4", "mistral-5-flash", "mistral-5-nano"],
   deepseek: ["deepseek-flash", "deepseek-v4-pro"],
-  groq: ["groq-gpt-oss-120b", "groq-qwen3.8-27b"],
+  groq: ["groq-gpt-oss-120b", "groq-gpt-oss-20b", "groq-qwen3.8-27b"],
   together: [
     "together-deepseek-v4.1-flash-1214",
     "together-kimi-k3",

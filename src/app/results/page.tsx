@@ -113,6 +113,27 @@ export default function ResultsPage() {
   // phase === "ready" (narrowed by elimination)
   const lines = state.lines;
   const analysis = state.analysis;
+
+  // Aggregate savings breakdown across all lines
+  const aggregatedBreakdown = analysis.lines.reduce(
+    (acc, la) => {
+      if (la.savingsBreakdown) {
+        acc.model += la.savingsBreakdown.model;
+        acc.cache += la.savingsBreakdown.cache;
+        acc.batch += la.savingsBreakdown.batch;
+        acc.residual += la.savingsBreakdown.residual;
+      }
+      return acc;
+    },
+    { model: 0, cache: 0, batch: 0, residual: 0 },
+  );
+
+  // Extend the totals with the aggregated breakdown for the breakdown bar
+  const totalsWithBreakdown = {
+    ...analysis.totals,
+    savingsBreakdown: aggregatedBreakdown,
+  };
+
   const allZeroUsage = lines.every((l) => l.monthlyRequests === 0);
   const noSavings =
     analysis.totals.monthlySavings !== null && analysis.totals.monthlySavings <= 0;
@@ -151,7 +172,7 @@ export default function ResultsPage() {
       </div>
 
       <div className="mt-8">
-        <BreakdownBar totals={analysis.totals} />
+        <BreakdownBar totals={totalsWithBreakdown} />
       </div>
 
       <h2 className="mt-12 text-[13px] font-semibold uppercase tracking-[0.14em] text-ink-faint">

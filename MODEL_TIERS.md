@@ -45,6 +45,7 @@
 | Mistral AI | Mistral 5 Flash | |
 | DeepSeek | DeepSeek V4.1 Flash | peak-hour pricing (×2) |
 | Groq (hosted) | GPT-OSS 120B | |
+| Groq (hosted) | GPT-OSS 20B | preview |
 | Together (hosted) | DeepSeek V4.1 Flash 1214 | |
 
 ### Lightweight
@@ -54,6 +55,7 @@
 | Google | Gemini 3.1 Flash-Lite, Gemini 2.5 Flash-Lite | |
 | Mistral AI | Mistral 5 Nano | |
 | Groq (hosted) | Qwen3.8-27B | |
+| Groq (hosted) | GPT-OSS 20B | preview |
 | Together (hosted) | Qwen3.5 9B | |
 
 ### Legacy

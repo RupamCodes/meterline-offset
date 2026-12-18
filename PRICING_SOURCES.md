@@ -29,28 +29,31 @@ the date above. Nothing was inferred, estimated, or extrapolated.
 ## Catalog v2 model-level prices (from above sources)
 
 ### OpenAI (verified 2026-12-18)
+
 | Model | Input ($/M) | Output ($/M) | Cache read ($/M) | Batch in/out ($/M) |
 | --- | --- | --- | --- | --- |
-| GPT-5.2 | 1.75 | 14.0 | 0.175 | — |
-| GPT-5.1 | 1.25 | 10.0 | 0.125 | — |
+| GPT-5.2 | 1.75 | 14.0 | 0.175 | 0.875 / 7.0 |
+| GPT-5.1 | 1.25 | 10.0 | 0.125 | 0.625 / 5.0 |
 | GPT-5.4-mini | 0.75 | 4.5 | 0.075 | 0.375 / 2.25 |
-| GPT-5.4-nano | 0.20 | 1.25 | 0.02 | — |
+| GPT-5.4-nano | 0.20 | 1.25 | 0.02 | 0.1 / 0.625 |
 | GPT-4o | 2.50 | 10.0 | 1.25 | 1.25 / 5.0 |
 
 *o-series models (o3, o4-mini) are no longer listed on the current pricing page and have been dropped.*
 
 ### Anthropic (verified 2026-12-18)
-| Model | Input ($/M) | Output ($/M) | Cache read | Cache write 5m | Cache write 1h | Batch in/out |
-| --- | --- | --- | --- | --- | --- | --- |
-| Claude Fable 5.2 | 8.0 | 40.0 | 0.20 | 10.0 | 16.0 | 4.0 / 20.0 |
-| Claude Opus 5.5 | 4.0 | 20.0 | 0.20 | 5.0 | 8.0 | 2.0 / 10.0 |
-| Claude Sonnet 5.5 | 2.0 | 10.0 | 0.10 | 2.5 | 4.0 | 1.0 / 5.0 |
-| Claude Haiku 5.5 (≤100k) | 0.10 | 0.50 | 0.01 | 0.125 | 0.20 | 0.05 / 0.25 |
-| Claude Haiku 5.5 (>100k) | 0.50 | 2.50 | 0.05 | 0.125 | 0.20 | 0.25 / 1.25 |
 
-*Context limit: 1M tokens (Haiku 5.5: 200k).*
+| Model | Input ($/M) | Output ($/M) | Cache read | Cache write 5m | Cache write 1h | Batch in/out | Long-context write 5m |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Claude Fable 5.2 | 8.0 | 40.0 | 0.20 | 10.0 | 16.0 | 4.0 / 20.0 | — |
+| Claude Opus 5.5 | 4.0 | 20.0 | 0.20 | 5.0 | 8.0 | 2.0 / 10.0 | — |
+| Claude Sonnet 5.5 | 2.0 | 10.0 | 0.10 | 2.5 | 4.0 | 1.0 / 5.0 | — |
+| Claude Haiku 5.5 (≤100k) | 0.10 | 0.50 | 0.01 | 0.125 | 0.20 | 0.05 / 0.25 | — |
+| Claude Haiku 5.5 (>100k) | 0.50 | 2.50 | 0.05 | 0.125 | 0.20 | 0.25 / 1.25 | 0.625 |
+
+*Context limit: 1M tokens (Haiku 5.5: 200k). Long-context write 5m applies to Haiku 5.5 prompts >100k tokens.*
 
 ### Google (verified 2026-12-18)
+
 | Model | Input ($/M) | Output ($/M) | Cache read ($/M) | Cache storage ($/Mtok/hr) | Batch in/out ($/M) |
 | --- | --- | --- | --- | --- | --- |
 | Gemini 4 Carbon | 4.0 | 20.0 | 0.20 | 4.5 | 2.0 / 10.0 |
@@ -63,6 +66,7 @@ the date above. Nothing was inferred, estimated, or extrapolated.
 *Gemini 3.8 Flash is listed as promotional through 2026-12-31. Context: 1,048,576 tokens.*
 
 ### Mistral AI (verified 2026-12-18)
+
 | Model | Input ($/M) | Output ($/M) | Cache read ($/M) |
 | --- | --- | --- | --- |
 | Mistral Large 4 | 0.70 | 2.1 | 0.07 |
@@ -72,6 +76,7 @@ the date above. Nothing was inferred, estimated, or extrapolated.
 *No published batch pricing.*
 
 ### DeepSeek (verified 2026-12-18)
+
 | Model | Input off-peak | Output off-peak | Peak (×2) | Cache read off-peak | Cache read peak | Context |
 | --- | --- | --- | --- | --- | --- | --- |
 | deepseek-flash | 0.15 | 0.60 | 0.30 / 1.20 | 0.003 | 0.006 | 1M |
@@ -80,22 +85,25 @@ the date above. Nothing was inferred, estimated, or extrapolated.
 *Peak hours: 01:00–04:00 & 06:00–10:00 UTC, Mon–Fri (excl. Chinese holidays). No published batch pricing.*
 
 ### Groq (hosted, verified 2026-12-18)
+
 | Model | Input ($/M) | Output ($/M) | Context |
 | --- | --- | --- | --- |
 | GPT-OSS 120B | 0.33 | 0.71 | 131,072 |
+| GPT-OSS 20B | 0.17 | 0.36 | 131,072 |
 | Qwen3.8-27B | 0.80 | 4.00 | 131,072 |
 
-*Llama 3.3 70B and other models show "Contact Sales" — not included in the catalog.*
+*Llama 3.3 70B and other models show "Contact Sales" — not included in the catalog. Qwen3.8-27B is preview.*
 
 ### Together AI (hosted, verified 2026-12-18)
-| Model | Input ($/M) | Output ($/M) | Context |
-| --- | --- | --- | --- |
-| DeepSeek V4.1 Flash 1214 | 0.24 | 0.96 | 1,000,000 |
-| Kimi K3 | 3.00 | 15.00 | 1,048,576 |
-| GLM-5.3 | 1.26 | 3.96 | 1,048,576 |
-| Qwen3.5 9B | 0.17 | 0.25 | 262,144 |
 
-*No published cache or batch pricing for these models.*
+| Model | Input ($/M) | Output ($/M) | Cache read ($/M) | Context |
+| --- | --- | --- | --- | --- |
+| DeepSeek V4.1 Flash 1214 | 0.24 | 0.96 | 0.0048 | 1,000,000 |
+| Kimi K3 | 3.00 | 15.00 | 0.30 | 1,048,576 |
+| GLM-5.3 | 1.26 | 3.96 | 0.234 | 1,048,576 |
+| Qwen3.5 9B | 0.17 | 0.25 | — | 262,144 |
+
+*No published batch pricing for these models.*
 
 ---
 
@@ -133,5 +141,6 @@ change and see the exact effect.
 - Google: Added Gemini 4 Carbon/Neon/Hydrogen; added 3.1 Flash-Lite; retired 3.5 Flash-Lite entry.
 - Mistral: Added Mistral 5 Flash/Nano; retired Magistral Medium/Small 4, Mistral 7B (still on page but superseded by 5 series).
 - DeepSeek: Kept two native SKUs; confirmed peak/off-peak and cache read with peak prices.
-- Groq: Added GPT-OSS 120B, Qwen3.8-27B; dropped llama-3.3-70b (Contact Sales).
-- Together: Updated DeepSeek V4.1 Flash to 1214 variant; added Kimi K3, GLM-5.3, Qwen3.5 9B.
+- Groq: Added GPT-OSS 120B, GPT-OSS 20B, Qwen3.8-27B; dropped llama-3.3-70b (Contact Sales).
+- Together: Updated DeepSeek V4.1 Flash to 1214 variant; added Kimi K3, GLM-5.3, Qwen3.5 9B with cache reads.
+- Anthropic: Added long-context cache write 5m for Haiku 5.5 ($0.625/M).
