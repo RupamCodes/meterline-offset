@@ -118,10 +118,11 @@ export function isCompatible(
       reason: `tier ${candidate.tier} is below the required ${minTier} for ${taskType.replace(/_/g, " ")} @ ${quality.replace(/_/g, " ")}`,
     };
   }
-  if (candidate.limits?.contextTokens !== undefined && inputTokens > candidate.limits.contextTokens) {
+  const totalTokens = inputTokens + outputTokens;
+  if (candidate.limits?.contextTokens !== undefined && totalTokens > candidate.limits.contextTokens) {
     return {
       ok: false,
-      reason: `context limit ${candidate.limits.contextTokens.toLocaleString()} < average input ${inputTokens.toLocaleString()}`,
+      reason: `context limit ${candidate.limits.contextTokens.toLocaleString()} < input+output ${totalTokens.toLocaleString()}`,
     };
   }
   if (candidate.limits?.outputTokens !== undefined && outputTokens > candidate.limits.outputTokens) {

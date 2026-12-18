@@ -256,36 +256,72 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
     ? lineCostOnModel(current, line, { cache: false, batch: false })
     : null;
 
-  const swap =
-    current && !unpriced
-      ? (() => {
-          const c = cheapestCompatible(candidates, baseline);
-          // Only a move to a *different, cheaper* model counts as a swap.
-          return c && c.model.modelId !== line.model ? c : null;
-        })()
-      : null;
-
-  const comboFeatures = (m: ModelPricing, routing: boolean): FeatureFlags =>
-    // Caching is applied to the stay cohort only, so its usability is
-    // decided by the stay model's published cache price; batch usability
-    // is decided by the line's batch-eligible share and the stay model's batch price.
-    usableFeatures(routing ? current! : m, line, { cache: true, batch: true });
+  // Enumerate ALL valid scenarios across ALL compatible candidates
+  interface Combo {
+    key: string;
+    routing: boolean;
+    model: ModelPricing;
+    features: FeatureFlags;
+    cost: number | null;
+    label: string;
+  }
 
   const combos: Combo[] = [];
-  if (current && !unpriced) {
-    const cf = usableFeatures(current, line, { cache: true, batch: true });
-    combos.push({ key: "stay", routing: false, model: current, features: { cache: false, batch: false }, cost: baseline });
-    combos.push({ key: "stay-cache", routing: false, model: current, features: { cache: cf.cache, batch: false }, cost: current ? lineCostOnModel(current, line, { cache: cf.cache, batch: false }) : null });
-    combos.push({ key: "stay-batch", routing: false, model: current, features: { cache: false, batch: cf.batch }, cost: lineCostOnModel(current, line, { cache: false, batch: cf.batch }) });
-    combos.push({ key: "stay-both", routing: false, model: current, features: cf, cost: lineCostOnModel(current, line, cf) });
-  }
-  if (swap && current && !unpriced) {
-    const sf = comboFeatures(swap.model, false);
-    combos.push({ key: "swap", routing: false, model: swap.model, features: { cache: false, batch: false }, cost: lineCostOnModel(swap.model, line, { cache: false, batch: false }) });
-    combos.push({ key: "swap-both", routing: false, model: swap.model, features: sf, cost: lineCostOnModel(swap.model, line, sf) });
-    const rf = comboFeatures(swap.model, true);
-    combos.push({ key: "route", routing: true, model: swap.model, features: { cache: false, batch: false }, cost: lineCostRouting(current, swap.model, line, { cache: false, batch: false }) });
-    combos.push({ key: "route-both", routing: true, model: swap.model, features: rf, cost: lineCostRouting(current, swap.model, line, rf) });
+
+  if (!current || unpriced) {
+    // Can't price anything
+  } else {
+    const currentModel = current;
+
+    // 1. Stay scenarios on current model
+    const stayFeatures = usableFeatures(currentModel, line, { cache: true, batch: true });
+    combos.push({ key: "stay", routing: false, model: currentModel, features: { cache: false, batch: false }, cost: baseline, label: `Stay on ${currentModel.displayName}` });
+    if (stayFeatures.cache) {
+      combos.push({ key: "stay-cache", routing: false, model: currentModel, features: { cache: true, batch: false }, cost: lineCostOnModel(currentModel, line, { cache: true, batch: false }), label: `Prompt caching on ${currentModel.displayName}` });
+    }
+    if (stayFeatures.batch) {
+      combos.push({ key: "stay-batch", routing: false, model: currentModel, features: { cache: false, batch: true }, cost: lineCostOnModel(currentModel, line, { cache: false, batch: true }), label: `Batch ${line.batchEligiblePct}% on ${currentModel.displayName}` });
+    }
+    if (stayFeatures.cache && stayFeatures.batch) {
+      combos.push({ key: "stay-both", routing: false, model: currentModel, features: stayFeatures, cost: lineCostOnModel(currentModel, line, stayFeatures), label: `Cache + batch on ${currentModel.displayName}` });
+    }
+
+    // 2. Swap + routing scenarios for each cheaper compatible candidate
+    for (const cand of candidates) {
+      if (cand.model.modelId === line.model) continue;
+      const candModel = cand.model;
+      const isCheaper = cand.standardMonthly !== null && baseline !== null && cand.standardMonthly < baseline;
+
+      // Features for this candidate model
+      const candFeatures = usableFeatures(candModel, line, { cache: true, batch: true });
+
+      // 2a. Full swap scenarios
+      combos.push({ key: `swap-${candModel.modelId}`, routing: false, model: candModel, features: { cache: false, batch: false }, cost: lineCostOnModel(candModel, line, { cache: false, batch: false }), label: `Swap to ${candModel.displayName}` });
+      if (candFeatures.cache) {
+        combos.push({ key: `swap-cache-${candModel.modelId}`, routing: false, model: candModel, features: { cache: true, batch: false }, cost: lineCostOnModel(candModel, line, { cache: true, batch: false }), label: `Swap to ${candModel.displayName} + cache` });
+      }
+      if (candFeatures.batch) {
+        combos.push({ key: `swap-batch-${candModel.modelId}`, routing: false, model: candModel, features: { cache: false, batch: true }, cost: lineCostOnModel(candModel, line, { cache: false, batch: true }), label: `Swap to ${candModel.displayName} + batch` });
+      }
+      if (candFeatures.cache && candFeatures.batch) {
+        combos.push({ key: `swap-both-${candModel.modelId}`, routing: false, model: candModel, features: candFeatures, cost: lineCostOnModel(candModel, line, candFeatures), label: `Swap to ${candModel.displayName} + cache + batch` });
+      }
+
+      // 2b. Routing scenarios (only if cheaper at standard rates)
+      if (isCheaper) {
+        const routeFeatures = usableFeatures(current!, line, { cache: true, batch: true });
+        combos.push({ key: `route-${candModel.modelId}`, routing: true, model: candModel, features: { cache: false, batch: false }, cost: lineCostRouting(current!, candModel, line, { cache: false, batch: false }), label: `Route ${ENGINE.routingSharePct}% to ${candModel.displayName}` });
+        if (routeFeatures.cache) {
+          combos.push({ key: `route-cache-${candModel.modelId}`, routing: true, model: candModel, features: { cache: true, batch: false }, cost: lineCostRouting(current!, candModel, line, { cache: true, batch: false }), label: `Route ${ENGINE.routingSharePct}% to ${candModel.displayName} + cache` });
+        }
+        if (routeFeatures.batch) {
+          combos.push({ key: `route-batch-${candModel.modelId}`, routing: true, model: candModel, features: { cache: false, batch: true }, cost: lineCostRouting(current!, candModel, line, { cache: false, batch: true }), label: `Route ${ENGINE.routingSharePct}% to ${candModel.displayName} + batch` });
+        }
+        if (routeFeatures.cache && routeFeatures.batch) {
+          combos.push({ key: `route-both-${candModel.modelId}`, routing: true, model: candModel, features: routeFeatures, cost: lineCostRouting(current!, candModel, line, routeFeatures), label: `Route ${ENGINE.routingSharePct}% to ${candModel.displayName} + cache + batch` });
+        }
+      }
+    }
   }
 
   const priced = combos.filter((c) => c.cost !== null);
@@ -293,16 +329,18 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
     ? priced.reduce((a, b) => ((b.cost! < a.cost! ? b : a)), priced[0]!)
     : null;
 
+  const optimized = best ? best.cost : null;
+
   // — Telescoping breakdown on the best combo's final model assignment.
   // Path: P0 no-features → P1 +cache → P2 +batch, on that assignment.
   const finalModel = best ? best.model : current ?? undefined;
   let modelS = 0, cacheS = 0, batchS = 0, residual = 0;
   if (baseline !== null && best && best.cost !== null) {
     const p0 = best.routing
-      ? lineCostRouting(current!, swap!.model, line, { cache: false, batch: false })
+      ? lineCostRouting(current!, best.model, line, { cache: false, batch: false })
       : lineCostOnModel(best.model, line, { cache: false, batch: false });
     const p1 = best.routing
-      ? lineCostRouting(current!, swap!.model, line, { cache: best.features.cache, batch: false })
+      ? lineCostRouting(current!, best.model, line, { cache: best.features.cache, batch: false })
       : lineCostOnModel(best.model, line, { cache: best.features.cache, batch: false });
     const p2 = best.cost;
     if (p0 !== null) modelS = baseline - p0;
@@ -313,7 +351,6 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
     if (Math.abs(residual) < 1e-9) residual = 0;
   }
 
-  const optimized = best ? best.cost : null;
   const savings = baseline !== null && optimized !== null ? baseline - optimized : null;
 
   // — Display scenarios (each independently priced; not the best combo).
@@ -327,25 +364,30 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
     baseline,
     ["Baseline at the current model with no features applied."],
   );
-  if (swap) {
+
+  // Show swap scenarios for each cheaper candidate
+  for (const cand of candidates) {
+    if (cand.model.modelId === line.model) continue;
+    const isCheaper = cand.standardMonthly !== null && baseline !== null && cand.standardMonthly < baseline;
+    if (!isCheaper) continue;
+
     pushScenario(
       "swap",
-      `Swap to ${swap.model.displayName}`,
-      lineCostOnModel(swap.model, line, { cache: false, batch: false }),
+      `Swap to ${cand.model.displayName}`,
+      lineCostOnModel(cand.model, line, { cache: false, batch: false }),
       ["Cheapest eligible model that still meets the task's quality floor and limits, no features."],
     );
-  }
-  if (swap && current) {
     pushScenario(
       "routing",
-      `Route ${ENGINE.routingSharePct}% of real-time requests to ${swap.model.displayName}`,
-      lineCostRouting(current, swap.model, line, { cache: false, batch: false }),
+      `Route ${ENGINE.routingSharePct}% of real-time requests to ${cand.model.displayName}`,
+      lineCostRouting(current!, cand.model, line, { cache: false, batch: false }),
       [
         `The routing share of ${ENGINE.routingSharePct}% is an explicit documented engine assumption — it is not inferred from this workload's data.`,
         "The batch-eligible cohort stays on the current model; only the real-time cohort is split.",
       ],
     );
   }
+
   if (current && usableFeatures(current, line, { cache: true, batch: false }).cache) {
     pushScenario(
       "cache",
@@ -389,7 +431,7 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
   };
 
   const alreadyOptimal =
-    !unpriced && savings !== null && savings <= 1e-9 && swap === null;
+    !unpriced && savings !== null && savings <= 1e-9 && !candidates.some(c => c.model.modelId !== line.model && c.standardMonthly !== null && baseline !== null && c.standardMonthly < baseline);
 
   const reasons: string[] = [];
   if (unpriced) {
@@ -403,10 +445,10 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
   } else if (savings !== null && savings > 0 && best) {
     if (best.routing) {
       reasons.push(
-        `The largest single move is routing ${ENGINE.routingSharePct}% of real-time requests to ${swap?.model.displayName} (documented reference share, not inferred).`,
+        `The largest single move is routing ${ENGINE.routingSharePct}% of real-time requests to ${best.model.displayName} (documented reference share, not inferred).`,
       );
     } else if (best.key.startsWith("swap")) {
-      reasons.push(`Swapping to ${swap?.model.displayName} captures the bulk of the savings.`);
+      reasons.push(`Swapping to ${best.model.displayName} captures the bulk of the savings.`);
     }
     if (best.features.cache) {
       reasons.push(
@@ -429,7 +471,7 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
     line,
     currentModel: current,
     baselineMonthly: baseline,
-    cheaperCandidate: swap,
+    cheaperCandidate: candidates.find(c => c.model.modelId !== line.model && c.standardMonthly !== null && baseline !== null && c.standardMonthly < baseline) ?? null,
     topOptions: candidates.slice(0, 3),
     scenarios,
     optimizedMonthly: optimized,
@@ -437,7 +479,17 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
     monthlySavings: savings,
     annualSavings: savings !== null ? savings * 12 : null,
     savingsBreakdown: { model: modelS, cache: cacheS, batch: batchS, residual },
-    meterline: meterlineSim,
+    meterline: {
+      meterlineOptimizedMonthly:
+        optimized !== null
+          ? optimized * (1 - (ENGINE.meterlineDiscountPct / 100) * ENGINE.meterlineEligibleSpendShare)
+          : null,
+      meterlineIncrementalSavingsMonthly:
+        optimized !== null
+          ? optimized * (ENGINE.meterlineDiscountPct / 100) * ENGINE.meterlineEligibleSpendShare
+          : null,
+      assumption: `Simulated Meterline committed-capacity discount: ${ENGINE.meterlineDiscountPct}% off ${ENGINE.meterlineEligibleSpendShare * 100}% of optimized spend (hypothetical; excluded from the provider-price reconciliation).`,
+    },
     reasons,
     alreadyOptimal,
     unpriced,

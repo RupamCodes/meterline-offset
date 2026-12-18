@@ -78,7 +78,7 @@ Stuck on:
 - None
 
 Tomorrow:
-- Final documentation updates, commit Phase 2B
+- Phase 2B corrective pass
 
 ---
 
@@ -96,7 +96,7 @@ What was verified in tests only, NOT in a browser:
 
 ---
 
-## Defect log (Phase 2B)
+## Defect log (Phase 2B, initial)
 
 | # | Defect | Resolution |
 | --- | --- | --- |
@@ -106,25 +106,93 @@ What was verified in tests only, NOT in a browser:
 
 ---
 
-## Day 3 — 2026-12-18 (Phase 2B: corrective pass completion)
+## Day 3 — 2026-12-18 (Phase 2B: corrective pass continuation)
 
-Hours worked: ~1.5 h (work session bounded by commit timestamps 18:30 → 20:00 local time; no session timer was kept)
+Hours worked: _[to be filled by Rupam]_
 
 Shipped today:
-- **Results experience improvements:** Breakdown bar now shows separate model swap, caching, and batching segments (colored teal gradients) with reconciliation table. Aggregated per-line `savingsBreakdown` passed to `BreakdownBar`. Meterline discount still separate.
-- **CTA states added to results page:** High-savings (green) and low-savings/already-optimal (neutral) messaging.
-- **Mobile readability:** Assumptions panel and source disclosures use responsive grid; breakdown bar legend wraps.
-- **Documentation updates:** `PRICING_SOURCES.md` (model-level price tables, engine assumptions table, v2→v1 changes), `MODEL_TIERS.md` (catalog v2 tiers, task×quality matrix with evidence), `ARCHITECTURE.md` (directory structure, data boundaries, Phase 2 deliverables, test coverage), `TESTS.md` (106 tests across 6 files, 35 cost engine hand-calculated), `BUILD_LOG.md` (Day 2, Day 3 entries with defect log).
-- **Catalog corrections:** OpenAI batch rates added for all models; Groq GPT-OSS 20B added (preview); Together cache reads added (DeepSeek V4.1 Flash 1214, Kimi K3, GLM-5.3); Anthropic long-context cache write5m added for Haiku 5.5 ($0.625); Preview models marked correctly.
-- **Final verification:** lint, typecheck, 106 tests, production build all pass. Browser verification: 6 new desktop/mobile screenshots (landing, workload, results) captured at 375×812 and desktop widths.
+- **Edge-case fixes:**
+  - **Sonnet 5.5 cache minimum:** Updated `CACHE_MIN_PROMPT_TOKENS` to 512 for Opus/Sonnet/Haiku (Anthropic docs specify 512 for 5.x models). 100-token prefix no longer yields cache savings; 512-token prefix enables caching. Regression tests: 100-token prefix = $400 (no savings), 512-token prefix = $54.272 (cache enabled).
+  - **DeepSeek V4 Pro peak blend:** Rate resolution correctly blends off-peak/peak using 35/168 h week-share. Baseline $183.425 matches hand calculation.
+  - **Haiku 5.5 context limit:** `priceRealtimeCohort()` now rejects requests where `input + output > contextTokens` (200k for Haiku 5.5). 199k input + 2k output correctly returns null.
+  - **DeepSeek V4 Pro candidate pricing:** `eligibleCandidates()` uses shared rate resolution (including peak blend), so standard pricing matches blended baseline ($183.425).
+- **Full scenario enumeration:** `analyzeLine()` now enumerates ALL valid scenarios across ALL compatible candidates (stay, swap, routing) with all supported cache/batch feature combinations. Each scenario independently priced; the minimum is selected. Regression: GPT-5.2 classification workload now correctly finds Gemini 2.5 Flash Lite batch-only at $65.625 instead of $82.0875.
+- **Results UX improvements:**
+  - Breakdown bar shows separate model swap, caching, batching segments (teal gradients) with reconciliation table.
+  - Aggregated per-line `savingsBreakdown` passed to `BreakdownBar`.
+  - Meterline discount shown separately on explicitly eligible spend.
+  - High/low savings CTA states on results page.
+  - Mobile-responsive assumptions panel.
+- **Catalog/docs corrections:**
+  - OpenAI: batch rates for all models; o-series dropped.
+  - Anthropic: Haiku 5.5 long-context `cacheWrite5m` = $0.625/M.
+  - Groq: Added GPT-OSS 20B (preview), Qwen3.8-27B.
+  - Together: Cache reads for DeepSeek V4.1 Flash 1214, Kimi K3, GLM-5.3.
+  - DeepSeek: Kept 2 native SKUs; peak/off-peak + cache peak verified.
+  - Preview models marked and excluded from `isRecommendable()`.
+- **Documentation updates:** `PRICING_SOURCES.md`, `MODEL_TIERS.md`, `ARCHITECTURE.md`, `TESTS.md`, `BUILD_LOG.md` (consolidated duplicate Dec 18 entries).
+- **Verification:** lint, typecheck, 110 tests, production build all pass. Browser verification: desktop + mobile screenshots captured.
 
 Learned:
-- Optional `savingsBreakdown` in `WorkloadTotals` avoids type conflicts while enabling the breakdown bar.
-- Aggregating per-line breakdowns at the UI layer keeps domain pure and avoids type widening.
-- Teal gradient segments (80%/100%/60%) provide visual hierarchy for model/cache/batch without needing distinct hues.
+- Cache minimum is 512 tokens for Anthropic 5.x models (not 1024).
+- DeepSeek peak blend must be applied in `eligibleCandidates()` for candidate ranking consistency.
+- Haiku 5.5 context limit is 200k total (input + output), not just input.
+- Full scenario enumeration across all candidates is necessary for true optimization.
+- `cheapestCompatible()` is no longer needed; full enumeration supersedes it.
 
 Stuck on:
 - None
 
 Tomorrow:
-- Phase 2B complete — await independent review before Phase 3
+- Phase 2B complete — await independent review
+
+---
+
+## Defect log (Phase 2B, final)
+
+| # | Defect | Resolution |
+| --- | --- | --- |
+| 1 | Claude workload with 100 repeated-prefix tokens (below 512 minimum) incorrectly claimed cache savings ($390.60 vs $400 baseline) | Updated `CACHE_MIN_PROMPT_TOKENS` to 512 for Opus/Sonnet/Haiku per Anthropic docs. `isCacheEligible()` uses repeated prefix tokens. Regression test: 100-token prefix = $400 (no savings). |
+| 2 | 150k-input Haiku workload had inconsistent candidate/baseline pricing ($15.05 vs $75.25) | `eligibleCandidates()` uses shared `inputPrice()`/`outputPrice()` from `rates.ts` (honors long-context tier + peak blend). Both candidate ranking and engine baseline use identical rate resolution. Regression test: baseline = $75.25. |
+| 3 | Haiku long-context cache used base write price ($0.125) instead of long-context write price ($0.625) | Added `cacheWrite5m` to `longContext` in catalog (Haiku 5.5 long: $0.625/M). `rates.ts::cacheWritePrice()` resolves long-context write price when active. Regression test: 150k input, 60% prefix, cache enabled → $55.45. |
+| 4 | Sonnet 5.5 with 512-token repeated prefix (at 512 min) should enable caching | Cache minimum updated to 512; 512-token prefix enables cache. Cost = $54.272 vs $102.40 baseline. |
+| 5 | DeepSeek V4 Pro standard pricing must include peak blend | `eligibleCandidates()` uses shared `inputPrice()`/`outputPrice()` which include peak blend. Baseline = $183.425. |
+| 6 | Haiku 5.5 rejects workloads exceeding 200k total context (input+output) | `priceRealtimeCohort()` checks `input + output <= contextTokens`. 199k + 2k = 201k → null. |
+
+---
+
+## Browser verification record (2026-12-18, Phase 2/2B final)
+
+What was actually verified in a real browser (Playwright, screenshots in `docs/screenshots/`):
+- Landing page: desktop (`landing-desktop-2b.png`) and mobile (`landing-mobile-2b.png`)
+- Workload editor: desktop (`workload-desktop-2b.png`) and mobile (`workload-mobile-2b.png`) with pre-filled valid line
+- Results page: desktop (`results-desktop-2b.png`) and mobile (`results-mobile-2b.png`) showing summary tiles, breakdown bar with model/cache/batch segments, per-line cards, assumptions panel
+
+What was verified in tests only, NOT in a browser:
+- All 6 edge-case regression tests (cache minimum, Sonnet 512, 150k-input pricing, long-context cache, DeepSeek peak, Haiku context limit)
+- Full scenario enumeration verification
+- 110 total automated tests (17 schema + 10 catalog + 16 persistence + 25 drafts + 35 cost engine + 6 edge + 1 defect)
+
+---
+
+## Final verification summary (2026-12-18)
+
+| Check | Result |
+| --- | --- |
+| Lint | ✓ (4 warnings only) |
+| Typecheck | ✓ |
+| Tests | ✓ 110 passed (17 schema + 10 catalog + 16 persistence + 25 drafts + 35 cost engine + 6 edge + 1 defect) |
+| Production build | ✓ |
+| Desktop screenshots | ✓ Landing, Workload, Results |
+| Mobile screenshots | ✓ Landing, Workload, Results |
+| Git working tree | Clean |
+
+Commit hashes:
+- 64b0927: Phase 2B initial
+- f9dc434: Phase 2 docs
+- e510ddb: Phase 2 results
+- b158429: Phase 2 domain
+- 6b813a5: BUILD_LOG corrections
+- 000f4c9: Preflight
+
+Ready for independent review.

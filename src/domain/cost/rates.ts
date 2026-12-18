@@ -47,13 +47,13 @@ import {
   type ModelPricing,
 } from "../pricing";
 
-/** Cache minimum prompt lengths per model family (from Anthropic docs). */
+/** Cache minimum prompt lengths per model family (from Anthropic docs: 512 tokens for selected 5.x models). */
 export const CACHE_MIN_PROMPT_TOKENS: Record<string, number> = {
   // Anthropic families
   "claude-fable": 2048,
-  "claude-opus": 1024,
-  "claude-sonnet": 1024,
-  "claude-haiku": 1024,
+  "claude-opus": 512,
+  "claude-sonnet": 512,
+  "claude-haiku": 512,
   // Other providers: no documented minimum, treat as 0
 };
 
@@ -66,12 +66,12 @@ export function cacheMinTokens(model: ModelPricing): number {
   return 0;
 }
 
-/** Whether a model is cache-eligible for a given average prompt length. */
-export function isCacheEligible(model: ModelPricing, avgInputTokens: number): boolean {
+/** Whether a model is cache-eligible for a given repeated prefix length. */
+export function isCacheEligible(model: ModelPricing, repeatedPrefixTokens: number): boolean {
   const min = cacheMinTokens(model);
-  if (min > 0 && avgInputTokens < min) return false;
-  // Must have a published cache-read price
-  const readPrice = cacheReadPrice(model, avgInputTokens);
+  if (min > 0 && repeatedPrefixTokens < min) return false;
+  // Must have a published cache-read price (check at base avg input, but cache min is on repeated prefix)
+  const readPrice = cacheReadPrice(model, repeatedPrefixTokens);
   return readPrice !== null;
 }
 
@@ -197,6 +197,12 @@ export function priceRealtimeCohort(
   peakShare: number,
 ): CohortCost | null {
   if (requests === 0) return { cost: 0, cacheReadCost: 0, cacheWriteCost: 0 };
+
+  // Context limit check: input + output must fit in context window
+  if (model.limits?.contextTokens !== undefined && (avgIn + avgOut) > model.limits.contextTokens) {
+    return null;
+  }
+
   const rates = standardRates(model, avgIn, peakShare);
   if (!rates) return null;
 
@@ -205,8 +211,9 @@ export function priceRealtimeCohort(
     return { cost, cacheReadCost: 0, cacheWriteCost: 0 };
   }
 
-  // Cache eligibility check
-  if (!isCacheEligible(model, avgIn)) {
+  // Cache eligibility check — use repeated prefix tokens, not total avg input
+  const repeatedTokens = avgIn * (prefixPct / 100);
+  if (!isCacheEligible(model, repeatedTokens)) {
     const cost = (avgIn * rates.inP + avgOut * rates.outP) * requests / 1_000_000;
     return { cost, cacheReadCost: 0, cacheWriteCost: 0 };
   }
