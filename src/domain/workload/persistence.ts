@@ -10,11 +10,16 @@
  * possibly blank). The document key holds only fully validated workloads,
  * written when the user explicitly saves. Load order on page mount:
  *
- *   1. document key  → if present and valid, show the saved workload;
- *      the drafts key is not read (the saved document is the source of truth).
- *   2. otherwise drafts key → if present and valid, resume the in-progress
- *      form (reload persistence).
- *   3. otherwise: start a fresh one-line draft.
+ *   1. document key and drafts key are both read, when present and valid.
+ *   2. A *newer* autosaved draft beats an older explicitly saved document:
+ *      autosave happens on every keystroke, so whenever it exists it is the
+ *      freshest state. When both exist and the draft is not newer than the
+ *      document (equal or older timestamps, or no timestamp at all), the
+ *      document wins — it is the last state the user explicitly saved and
+ *      reviewed.
+ *   3. Otherwise, whichever key is valid is used; otherwise start a fresh
+ *      one-line draft. A corrupt or invalid stored value is reported as a
+ *      load issue, never silently clobbered on the next autosave.
  *
  * Every storage operation reports success; a failure (quota, disabled
  * storage, SSR) must not surface to the UI as a "saved"/"cleared"
@@ -123,23 +128,70 @@ export function loadDrafts(
   return loadEnvelope(storage, DRAFTS_KEY, draftDocumentSchema);
 }
 
-/** Persist an in-progress draft document. Returns whether storage accepted it. */
+/**
+ * Pick the document to resume the editor with. A newer autosaved draft takes
+ * precedence over an older explicitly saved document; when the draft's
+ * timestamp is not strictly newer, the document wins. Both timestamps are
+ * ISO-8601, so string comparison is chronological order.
+ */
+export function loadPriority(
+  storage: StorageAdapter,
+): {
+  source: "drafts" | "document" | "none";
+  drafts: LoadStatus<DraftDocument>;
+  document: LoadStatus<WorkloadDocument>;
+} {
+  const drafts = loadDrafts(storage);
+  const document = loadSavedDocument(storage);
+
+  if (!document.ok && !drafts.ok) {
+    return { source: "none", drafts, document };
+  }
+  if (!document.ok) {
+    return { source: "drafts", drafts, document };
+  }
+  if (!drafts.ok) {
+    return { source: "document", drafts, document };
+  }
+
+  // Strictly newer autosave wins; an equal or older autosave does not
+  // displace the last explicit save.
+  if (drafts.document.updatedAt > document.document.updatedAt) {
+    return { source: "drafts", drafts, document };
+  }
+  return { source: "document", drafts, document };
+}
+
+/**
+ * Persist an in-progress draft document. The document's `updatedAt` is
+ * stamped with the supplied timestamp so the load-time priority rule
+ * ("newer autosave beats older explicit save") is decidable. Success is
+ * confirmed by a read-back: a write that storage did not actually keep
+ * (corrupt backing store, quota) is reported as failure, not confirmed.
+ */
 export function saveDrafts(
   storage: StorageAdapter,
-  document: DraftDocument,
+  document: Omit<DraftDocument, "updatedAt">,
+  timestamp: string = new Date().toISOString(),
 ): boolean {
   const envelope = {
     app: STORAGE_APP_ID,
     storageVersion: STORAGE_VERSION,
-    document,
+    document: { ...document, updatedAt: timestamp },
   };
-  return storage.write(DRAFTS_KEY, JSON.stringify(envelope));
+  const serialized = JSON.stringify(envelope);
+  const written = storage.write(DRAFTS_KEY, serialized);
+  // Read back exactly what we wrote: a write that storage did not actually
+  // keep (quota, corrupt backing store) is reported as failure, not
+  // confirmed — and a refused write leaves any existing stored value intact.
+  return written && storage.read(DRAFTS_KEY) === serialized;
 }
 
 /**
  * Persist a fully validated workload document. On success the drafts key is
- * also cleared so a later reload shows the saved document, not the old
- * in-progress state.
+ * also cleared so a later reload starts from the saved document, not the
+ * stale in-progress state. Success is confirmed by a read-back; a refused
+ * write is reported as failure (the UI must not claim "saved").
  */
 export function saveDocument(
   storage: StorageAdapter,
@@ -150,11 +202,14 @@ export function saveDocument(
     storageVersion: STORAGE_VERSION,
     document,
   };
-  const ok = storage.write(DOCUMENT_KEY, JSON.stringify(envelope));
-  if (ok) {
+  const written = storage.write(DOCUMENT_KEY, JSON.stringify(envelope));
+  if (written && storage.read(DOCUMENT_KEY) === null) {
+    return false;
+  }
+  if (written) {
     storage.clear(DRAFTS_KEY);
   }
-  return ok;
+  return written;
 }
 
 export function clearWorkload(storage: StorageAdapter): boolean {

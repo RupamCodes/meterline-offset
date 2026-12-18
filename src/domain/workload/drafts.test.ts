@@ -202,7 +202,7 @@ describe("duplicate-ID protection in the draft document (defect 5)", () => {
       JSON.stringify({
         app: "offset-by-meterline",
         storageVersion: 1,
-        document: { version: 1, lines: [a, dup] },
+        document: { version: 1, updatedAt: "2026-12-18T09:00:00.000Z", lines: [a, dup] },
       }),
     );
     const loaded = loadDrafts(s);
@@ -212,6 +212,7 @@ describe("duplicate-ID protection in the draft document (defect 5)", () => {
   it("draftDocumentSchema validates a normal multi-line document", () => {
     const ok = draftDocumentSchema.safeParse({
       version: 1,
+      updatedAt: "2026-12-18T09:00:00.000Z",
       lines: [filledLine(), filledLine("mistral", "mistral-small-4")],
     });
     expect(ok.success).toBe(true);
@@ -221,6 +222,7 @@ describe("duplicate-ID protection in the draft document (defect 5)", () => {
     const a = filledLine();
     const ok = draftDocumentSchema.safeParse({
       version: 1,
+      updatedAt: "2026-12-18T09:00:00.000Z",
       lines: [a, a],
     });
     expect(ok.success).toBe(false);

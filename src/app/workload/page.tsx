@@ -15,8 +15,7 @@ import {
 import {
   clearWorkload,
   createLocalStorageAdapter,
-  loadDrafts,
-  loadSavedDocument,
+  loadPriority,
   saveDocument,
   saveDrafts,
 } from "@/domain/workload/persistence";
@@ -36,55 +35,59 @@ export default function WorkloadPage() {
   const [notice, setNotice] = useState<Notice>(null);
   const [saveIssues, setSaveIssues] = useState<string[] | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [autosaveFailed, setAutosaveFailed] = useState(false);
 
   const storage = useMemo(() => createLocalStorageAdapter(), []);
   const hydratedRef = useRef(false);
 
   useLayoutEffect(() => {
-    const saved = loadSavedDocument(storage);
-    if (saved.ok) {
-      setDrafts(saved.document.lines.map(draftFromLine));
-      setNotice(null);
-      setHydrated(true);
-      hydratedRef.current = true;
-      return;
+    // A newer autosave always takes precedence over an older explicit save;
+    // when the draft is not newer, the last explicit save wins. Corrupt or
+    // invalid stored values are reported and left untouched — the next
+    // autosave is gated on this effect finishing, so it cannot overwrite
+    // them while the UI claims to have preserved them.
+    const priority = loadPriority(storage);
+
+    if (priority.source === "document") {
+      setDrafts(priority.document.ok ? priority.document.document.lines.map(draftFromLine) : [newLineDraft()]);
+    } else if (priority.source === "drafts") {
+      setDrafts(priority.drafts.ok ? priority.drafts.document.lines : [newLineDraft()]);
+    } else {
+      setDrafts([newLineDraft()]);
     }
 
-    const draftsLoaded = loadDrafts(storage);
-    if (draftsLoaded.ok) {
-      setDrafts(draftsLoaded.document.lines);
-      setNotice(null);
-      setHydrated(true);
-      hydratedRef.current = true;
-      return;
-    }
-
-    setDrafts([newLineDraft()]);
     setHydrated(true);
     hydratedRef.current = true;
-    if (draftsLoaded.reason === "corrupt") {
+
+    const draftsIssue = priority.drafts.ok ? null : (priority.drafts as { reason: string }).reason;
+    if (draftsIssue === "corrupt") {
       setNotice({
         kind: "warning",
-        text: "A saved draft could not be read (it is not valid stored data). You started with a fresh draft; the stored value was left untouched.",
+        text: "A saved draft could not be read (it is not valid stored data). It was left untouched; your next change will replace it with a fresh autosave.",
       });
-    } else if (draftsLoaded.reason === "unsupported-version") {
+    } else if (draftsIssue === "invalid") {
+      const issues = ((priority.drafts as { issues?: string[] }).issues ?? []).slice(0, 2).join("; ");
+      setNotice({
+        kind: "warning",
+        text: `The saved draft failed validation${issues ? `: ${issues}` : ""}. It was left untouched; your next change will replace it.`,
+      });
+    } else if (draftsIssue === "unsupported-version") {
       setNotice({
         kind: "warning",
         text: "Saved data is from an unknown storage version and was not loaded.",
-      });
-    } else if (draftsLoaded.reason === "invalid") {
-      setNotice({
-        kind: "warning",
-        text: `Saved data failed validation: ${draftsLoaded.issues.slice(0, 2).join("; ")}. You started with a fresh draft instead of trusting it.`,
       });
     }
   }, [storage]);
 
   // Auto-persist the in-progress draft (including partially completed forms).
-  // Skipped until hydration finishes so we never clobber stored state on mount.
+  // Skipped until hydration finishes so we never clobber stored state on mount;
+  // when the write itself fails (quota, disabled storage) the failure is shown
+  // instead of a silent "saved" confirmation.
   useEffect(() => {
     if (!hydratedRef.current || drafts.length === 0) return;
-    saveDrafts(storage, { version: 1, lines: drafts });
+    const ok = saveDrafts(storage, { version: 1, lines: drafts });
+    setAutosaveFailed(!ok);
+    if (ok) setNotice(null);
   }, [drafts, storage]);
 
   const patchDraft = useCallback((index: number, patch: Partial<LineDraft>) => {
@@ -136,6 +139,7 @@ export default function WorkloadPage() {
     setSaveIssues(null);
     if (ok) {
       setSavedAt(new Date().toLocaleTimeString());
+      setAutosaveFailed(false);
     } else {
       setSavedAt(null);
       setNotice({
@@ -163,6 +167,19 @@ export default function WorkloadPage() {
         </p>
       </div>
 
+      {autosaveFailed && (
+        <div
+          role="alert"
+          className="mt-6 flex items-start gap-3 rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-[14px] text-danger"
+        >
+          <Badge tone="neutral">Storage</Badge>
+          <p className="pt-0.5">
+            The autosave write was refused by the browser (storage unavailable or full).
+            Your changes are in this session but <strong>not preserved for the next visit</strong> —
+            saved data from before was left untouched.
+          </p>
+        </div>
+      )}
       {notice && (
         <div
           role={notice.kind === "error" ? "alert" : "status"}

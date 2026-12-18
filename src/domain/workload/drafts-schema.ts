@@ -46,6 +46,13 @@ export type LineDraft = z.infer<typeof lineDraftSchema>;
 export const draftDocumentSchema = z
   .object({
     version: z.literal(1),
+    /**
+     * When the draft was last auto-saved. Required: a draft is an autosaved,
+     * timestamped state, and load-time priority ("newer autosave beats
+     * older explicit save") is decided from these timestamps. A stored draft
+     * without a timestamp is rejected as invalid, never silently trusted.
+     */
+    updatedAt: z.string().datetime(),
     lines: z.array(lineDraftSchema),
   })
   .superRefine((doc, ctx) => {
