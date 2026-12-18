@@ -101,6 +101,9 @@ export const workloadLineSchema = z
 
 export type WorkloadLine = z.infer<typeof workloadLineSchema>;
 
+export type TaskType = (typeof TASK_TYPES)[number];
+export type QualityRequirement = (typeof QUALITY_REQUIREMENTS)[number];
+
 /**
  * The full document a user can save. `version` makes persisted state
  * self-describing so migrations are possible instead of guessing.
