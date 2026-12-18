@@ -18,7 +18,7 @@ import {
   type ModelTier,
   CATALOG,
 } from "../pricing";
-import { inputPrice, outputPrice } from "../cost/rates";
+import { inputPrice, outputPrice, standardRates } from "../cost/rates";
 
 /** Ordinal strength: index 0 (frontier) is the strongest tier. */
 const TIER_RANK: Record<ModelTier, number> = TIER_LEVELS.reduce(
@@ -157,11 +157,12 @@ export function eligibleCandidates(
   for (const m of CATALOG.models) {
     const check = isCompatible(m, inputTokens, outputTokens, taskType, quality);
     if (!check.ok) continue;
-    const inPrice = inputPrice(m, inputTokens);
-    const outPrice = outputPrice(m, inputTokens);
+    // Use standardRates with DeepSeek peak share for consistent pricing
+    const peakShare = m.provider === "deepseek" ? (7 * 5) / (24 * 7) : 0;
+    const rates = standardRates(m, inputTokens, peakShare);
     const standardMonthly =
-      inPrice !== null && outPrice !== null
-        ? ((inputTokens * inPrice + outputTokens * outPrice) * monthlyRequests) / 1_000_000
+      rates !== null
+        ? ((inputTokens * rates.inP + outputTokens * rates.outP) * monthlyRequests) / 1_000_000
         : null;
     out.push({ model: m, standardMonthly });
   }

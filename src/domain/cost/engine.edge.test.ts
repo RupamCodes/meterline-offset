@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { modelById } from "../pricing";
 import { lineCostOnModel, lineCostRouting, NONE, type FeatureFlags } from "./engine";
+import { eligibleCandidates } from "../suitability/quality";
 
 describe("Phase 2B edge-case regressions", () => {
   // —————————————————————————————————————————————
@@ -115,5 +116,39 @@ describe("Phase 2B edge-case regressions", () => {
 
     const cost = lineCostOnModel(haiku, line, NONE);
     expect(cost).toBeNull(); // Exceeds 200k context limit
+  });
+
+  // —————————————————————————————————————————————
+  // 5. DeepSeek V4 Pro: candidate standard pricing matches peak-blended baseline.
+  // —————————————————————————————————————————————
+  it("DeepSeek V4 Pro: candidate standard pricing matches peak-blended baseline ($183.425)", () => {
+    const deepseek = modelById("deepseek-v4-pro")!;
+    const line = {
+      id: "test",
+      provider: "deepseek" as const,
+      model: "deepseek-v4-pro",
+      monthlyRequests: 100_000,
+      inputTokensPerRequest: 2_000,
+      outputTokensPerRequest: 100,
+      taskType: "chat" as const,
+      qualityRequirement: "cheapest_that_works" as const,
+      repeatedInputPrefixPct: 0,
+      batchEligiblePct: 0,
+    };
+
+    const candidates = eligibleCandidates(
+      line.monthlyRequests,
+      line.inputTokensPerRequest,
+      line.outputTokensPerRequest,
+      line.taskType,
+      line.qualityRequirement,
+    );
+
+    const cand = candidates.find((c) => c.model.modelId === "deepseek-v4-pro");
+    expect(cand).not.toBeNull();
+    expect(cand!.standardMonthly).not.toBeNull();
+    if (cand!.standardMonthly !== null) {
+      expect(cand!.standardMonthly).toBeCloseTo(183.425, 2);
+    }
   });
 });
