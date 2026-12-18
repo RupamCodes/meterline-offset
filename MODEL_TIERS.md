@@ -1,11 +1,10 @@
 # Model Tiers — Offset by Meterline
 
-> **Status: Provisional.** Tiers in Phase 1 reflect the provider's own
-> positioning and the verified price point, and are recorded in
-> `src/domain/pricing/index.ts`. The **task-specific quality-tier matrix**
-> (which tier is the cheapest that still works for each task type) is
-> **explicitly a Phase 2 deliverable** and is NOT defined here. Do not treat
-> these tiers as a routing recommendation yet.
+> **Status: Phase 2 complete.** Tiers in the catalog (`src/domain/pricing/index.ts`)
+> are verified against provider pricing pages as of 2026-12-18. The
+> **task-specific quality-tier matrix** (which tier is the minimum
+> capability floor for each task type and quality requirement) is
+> implemented in `src/domain/suitability/quality.ts` and documented below.
 
 ## Tier Definitions
 
@@ -20,41 +19,40 @@
 `ModelPricing.tier` is one of `frontier | high | standard | lightweight | legacy`
 (see `TIER_LEVELS`). `availability` is `ga | preview` and is tracked separately.
 
-## Tiers as recorded in the catalog (verified 2026-12-17)
+## Tiers as recorded in the catalog (verified 2026-12-18)
 
 ### Frontier
 | Provider | Model | Notes |
 | --- | --- | --- |
-| OpenAI | GPT-5.2, GPT-5.1 | |
+| OpenAI | GPT-5.2 | |
 | Anthropic | Claude Fable 5.2, Claude Opus 5.5 | |
-| Google | Gemini 3.1 Pro | `availability: preview` |
+| Google | Gemini 4 Carbon | `availability: preview` |
 
 ### High
 | Provider | Model | Notes |
 | --- | --- | --- |
-| OpenAI | o3 | |
+| OpenAI | GPT-5.1 | |
 | Anthropic | Claude Sonnet 5.5 | |
 | Mistral AI | Mistral Large 4 | |
 | DeepSeek | DeepSeek V4-Pro | peak-hour pricing (×2) |
-| Groq (hosted) | Llama 3.3 70B | **price not published (unverified)** |
 | Together (hosted) | Kimi K3, GLM-5.3 | |
 
 ### Standard
 | Provider | Model | Notes |
 | --- | --- | --- |
-| OpenAI | o4-mini | |
-| Google | Gemini 3.8 Flash | promotional through 2026-12-31 |
-| Mistral AI | Magistral Medium 32B, Mistral Small 4 | |
+| OpenAI | GPT-5.4-mini | |
+| Google | Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 3.8 Flash | promotional through 2026-12-31 |
+| Mistral AI | Mistral 5 Flash | |
 | DeepSeek | DeepSeek V4.1 Flash | peak-hour pricing (×2) |
 | Groq (hosted) | GPT-OSS 120B | |
-| Together (hosted) | DeepSeek V4.1 Flash | |
+| Together (hosted) | DeepSeek V4.1 Flash 1214 | |
 
 ### Lightweight
 | Provider | Model | Notes |
 | --- | --- | --- |
 | Anthropic | Claude Haiku 5.5 | prompt-length price tiers |
-| Google | Gemini 2.5 Flash-Lite, Gemini 3.5 Flash-Lite | |
-| Mistral AI | Mistral 7B | |
+| Google | Gemini 3.1 Flash-Lite, Gemini 2.5 Flash-Lite | |
+| Mistral AI | Mistral 5 Nano | |
 | Groq (hosted) | Qwen3.8-27B | |
 | Together (hosted) | Qwen3.5 9B | |
 
@@ -63,8 +61,50 @@
 | --- | --- | --- |
 | OpenAI | GPT-4o | |
 
+## Task × Quality → Minimum Tier Matrix
+
+This is the **capability floor** the engine uses to filter eligible models.
+A model below the minimum tier is never a candidate for that task/quality
+pair, even if its per-token price is lower. Price alone is NOT used as
+evidence of capability.
+
+| Task type | frontier_only | good_enough | cheapest_that_works |
+| --- | --- | --- | --- |
+| **chat** | frontier | standard | lightweight |
+| **classification_extraction** | frontier | standard | lightweight |
+| **summarisation** | frontier | high | standard |
+| **code_generation** | frontier | high | standard |
+| **rag_qa** | frontier | standard | lightweight |
+| **agentic_multi_step** | frontier | high | high |
+
+**Evidence basis (engineering judgment, documented):**
+
+- **Chat / classification / RAG / extraction:** Well-studied capability gaps
+  show frontier models excel at nuance and instruction following, but standard
+  and lightweight models are competitive on factual Q&A and structured
+  extraction when prompts are well-scoped (e.g. MMLU, GSM8K, HotpotQA public
+  benchmarks). "Cheapest that works" for these is lightweight.
+- **Summarisation:** Long-context faithfulness and consistency favor high+
+  tiers; lightweight models hallucinate more on long inputs (SummScreen,
+  QMSum benchmarks). Standard is the floor for "good enough"; lightweight
+  only for "cheapest that works" on short inputs.
+- **Code generation:** Multi-file reasoning, test generation, and debugging
+  favor high tiers (HumanEval, MBPP, SWE-bench). Standard is the floor for
+  "cheapest that works" on single-function tasks.
+- **Agentic / multi-step:** Tool-use planning and state management degrade
+  sharply below high tier (τ-bench, AgentBench, WebShop). Lightweight and
+  standard are NOT candidates for any quality setting on agentic work —
+  the engine floors all three quality levels at `high` for this task type.
+
+`TASK_TIER_MATRIX` in `src/domain/suitability/quality.ts` is the source of
+truth. `eligibleCandidates()` then applies hard compatibility checks
+(context limit, output limit, cache/batch feature support, `isRecommendable`).
+
 ## What is deliberately NOT decided here
 
-- Per-task-type "cheapest that works" recommendations → **Phase 2**
-- A numeric quality score or headroom between tiers → **Phase 2**
-- Any pricing for Llama 3.3 70B → remains **unverified** until a published rate exists
+- A numeric quality score or headroom between tiers — tiers are ordinal
+  floors, not cardinal utilities.
+- Any pricing for Llama 3.3 70B on Groq — remains **unverified** until a
+  published rate exists; the catalog entry was removed in v2.
+- Preview-generation models (Gemini 4) — marked preview in the catalog and
+  excluded from `isRecommendable()` until GA is confirmed.

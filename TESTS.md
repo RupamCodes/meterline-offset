@@ -1,14 +1,16 @@
 # Tests — Offset by Meterline
 
-## Test Suite Summary
+## Test Suite Summary (Phase 2)
 
 | File | Tests | Status |
 | --- | --- | --- |
 | `src/domain/workload/schema.test.ts` | 17 | ✓ passed |
 | `src/domain/pricing/catalog.test.ts` | 10 | ✓ passed |
 | `src/domain/workload/persistence.test.ts` | 16 | ✓ passed |
+| `src/domain/workload/drafts.test.ts` | 25 | ✓ passed |
+| `src/domain/cost/engine.test.ts` | 35 | ✓ passed |
 
-Total: 43 tests passing
+Total: 103 tests passing
 
 ## Test Categories
 
@@ -43,7 +45,7 @@ Total: 43 tests passing
 ### Catalog Tests (`catalog.test.ts`)
 
 **Catalog structure:**
-- Has version "1.0.0" and verification date "2026-12-17"
+- Has version "2.0.0" and verification date "2026-12-18"
 - No duplicate modelIds
 - Every provider/model combination in `PROVIDER_MODELS` exists in CATALOG
 - Every model in CATALOG is reachable from its provider's pair list
@@ -54,11 +56,14 @@ Total: 43 tests passing
 
 **Price states:**
 - Every listed price is finite and > 0
-- Unknown prices are explicit (state: "unknown")
+- v2 has no unknown/unverified entries left in the catalog
 - Long-context tiers reference a threshold and carry their own prices
+- DeepSeek peak prices are exactly double the off-peak base prices
 
-**Pair validation:**
-- `isValidPair()` accepts real pairs, rejects invented ones
+**Recommendation eligibility:**
+- Excludes preview and legacy models from candidates
+- Includes verified GA models with published prices as candidates
+- Keeps every provider/model pair valid
 
 ### Persistence Tests (`persistence.test.ts`)
 
@@ -73,9 +78,117 @@ Total: 43 tests passing
 - Rejects a document with out-of-range percentages
 - `clearWorkload` makes the next load report empty
 
+**Save → Edit → Refresh priority (regression, Phase 2):**
+- A NEWER autosave takes precedence over an older explicit save after refresh
+- An OLDER or equal-timestamp autosave does not displace an explicit save
+- Refresh after save → edit → refresh (no re-save) resumes the edit
+- A failed autosave does not overwrite corrupt stored drafts and is reported as failure
+- A successful autosave on a previously corrupt drafts key replaces it and is confirmed by read-back
+- saveDrafts without a timestamp still stamps the current time (default argument)
+
+### Drafts Tests (`drafts.test.ts`)
+
+**Generated IDs are real, collision-free v4 UUIDs:**
+- uuidv4 output matches the v4 UUID shape
+- newLineDraft produces schema-valid UUIDs (not `line-0`)
+- generateLineId never collides with a supplied existing set
+- addLine after a restore keeps IDs unique across restored + new lines
+
+**Blank vs explicit zero:**
+- Blank numeric fields fail validation
+- An explicitly entered zero is valid and stays zero
+- Out-of-range percentage string still fails on range, not shape
+
+**Reload persistence of a partially-completed form:**
+- A partially-filled draft document round-trips through storage
+- Drafts persist under the drafts key, not the document key
+- An explicit save writes the document key and clears the drafts key
+- loadSavedDocument finds a document after an explicit save
+
+**Duplicate-ID protection in the draft document:**
+- A draft document with two identical IDs is rejected on load
+- draftDocumentSchema validates a normal multi-line document
+- draftDocumentSchema rejects duplicate line IDs
+- A stored draft without the required autosave timestamp is rejected
+
+**Storage failure must not be confirmed to the user:**
+- saveDocument returns false when storage refuses writes
+- clearWorkload returns false when storage refuses writes
+
+### Cost Engine Tests (`engine.test.ts`) — 35 hand-calculated tests
+
+**1. Per-million-token conversion**
+- gpt-5.2: 1000 req × (1000 in @1.75 + 500 out @14) = $8.75
+- Single request of 1M input + 1M output on gpt-5.2 = $15.75
+
+**2. Multiple workloads aggregate**
+- Two lines sum their baselines correctly
+
+**3. Quality-based model filtering**
+- `frontier_only` chat excludes sub-frontier tiers from candidates
+- `cheapest_that_works` chat permits the lightweight tier
+
+**4. Context / output limits**
+- A 2M-token input excludes models whose context limit is under it
+- Candidates are bounded by published context limits (20M-token input)
+
+**5. Prompt caching (separate hit / write assumptions)**
+- No cache: cost at standard rates
+- With cache: hit 60% @ read price, cold 40% @ write price
+- Caching saves the expected delta vs no-cache
+- A model with no published cache price is not cacheable (cost unchanged)
+
+**6. Batch-eligible traffic allocation**
+- No batch: all real-time at standard rates
+- Batch 50%: rt 50% @std + 50% @published batch rates
+- A model with no published batch price gets NO batch discount (standard fallback)
+
+**7. Intelligent routing**
+- Route 50% of real-time to cheaper model: stay + route = expected total
+- Routing saves the expected delta vs staying on the current model
+
+**8. Peak / off-peak and long-context pricing**
+- DeepSeek blends off-peak and peak by documented week-share
+- Haiku >100k input bills at the long-context tier
+- Haiku ≤100k input bills at the base tier
+
+**9. Unknown prices**
+- Returns null when the input price is unknown
+- analyzeLine marks an unknown-priced line as unpriced and claims no savings
+
+**10. Already-optimal workloads**
+- The cheapest eligible model with no cacheable prefix / batch share has zero savings
+
+**11. Zero usage**
+- 0 monthly requests costs $0 at baseline and optimized
+
+**12. Prevention of double-counting**
+- The cache discount is never stacked onto the batch cohort
+- The repeated-prefix percentage is not treated as the hit rate
+
+**13. Reconciliation of savings contributions**
+- Baseline − optimized equals model + cache + batch + residual (residual ≈ 0)
+- The Meterline discount is NOT part of the baseline − optimized reconciliation
+
+**14. Deterministic, repeatable results**
+- Two runs over the same workload are identical
+- Shuffling input lines does not change aggregate totals
+
+**15. Retain no-change when it is cheapest**
+- Optimized cost never exceeds the stay baseline
+- The stay scenario is always present
+
+**16. Savings-breakdown visualization data**
+- Cache and batch contributions are non-negative when a feature is applied
+
 ## Running Tests
 
 ```bash
 pnpm test        # Run all tests
 pnpm test:watch  # Watch mode
 ```
+
+## CI Verification
+
+All tests, lint, type-check, and production build pass on every push via
+`.github/workflows/ci.yml`.
