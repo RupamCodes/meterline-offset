@@ -2,32 +2,36 @@
 
 **Find the waste in your LLM bill.**
 
-Offset is a cost-intelligence tool for LLM workloads. Describe your requests, price them against a verified multi-provider catalog, and see where spend can move through caching, batching, and model routing decisions.
+Offset is a cost-intelligence tool for LLM workloads. Describe your requests manually or in plain English, price them against a verified multi-provider catalog, and see where spend can move through model replacement, routing, caching, and batching.
 
-## Phase 1 (current)
+> **Disclosure:** Meterline is a fictional product created for the Credex Round 1 internship assessment. Any 20% committed-capacity discount shown in the app is strictly hypothetical.
 
-- Manual workload editor with live validation
-- Versioned, corruption-safe localStorage persistence (two keys: in-progress
-  drafts and explicitly saved documents; invalid or corrupt stored state is
-  rejected, never trusted)
-- Initial typed pricing catalog: 26 model entries across 7 provider groups.
-  25 carry prices verified against official sources on 2026-12-17; 1
-  (Llama 3.3 70B on Groq) is recorded with an explicit "price not published"
-  state. Full catalog coverage and the task-specific quality-tier matrix are
-  a Phase 2 deliverable.
-- Full type safety: domain layer independent of React/Next.js/providers
+## Current Status (Phase 4B)
 
-> No AI integration, no cost engine, no backend in this build. Plain-English
-> intake is reserved for Phase 3 and is explicitly marked unavailable in the UI.
+- **Manual workload editor** with live validation and corruption-safe `localStorage` drafts.
+- **Plain-English AI intake** (`POST /api/intake`) powered by Groq `openai/gpt-oss-20b` with strict Zod validation, per-field provenance (`explicit` / `inferred` / `unknown`), and full manual confirmation before analysis.
+- **Deterministic cost engine** across 7 provider groups (prices verified against official pages on 2026-12-17; unknown prices returned explicitly as `null`).
+- **Results & conversion experience** (`/results`) with summary tiles, savings breakdown bar, per-workload recommendations, exact CTA thresholds (`> $1,000/mo`, `< $50/mo`, `$50–$1,000/mo`), and accessible optional lead capture.
+- **Immutable shareable reports** (`/report/[id]`) with server-side recalculation, unguessable UUIDs, dynamic Open Graph image (`opengraph-image.tsx`), and Twitter/X summary card metadata. No signup or email is required to view results or create a shareable link.
+- **Private lead capture & transactional email** (`POST /api/leads`) with Supabase `service_role`-only storage, independent rate-limit buckets, rolling 24-hour advisory-locked deduplication, and Resend free-tier integration (requires `RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`).
+
+## Data Handling & Privacy
+
+- **Browser drafts:** In-progress workload drafts are stored locally in `localStorage`.
+- **AI processing:** Only when you explicitly use plain-English extraction is your description sent to `POST /api/intake` (Groq API).
+- **Public reports:** Only when you click **Create shareable link** (or request an emailed report) is a validated, server-recalculated snapshot persisted in Supabase under an unguessable UUID. Public reports and social previews **never** include email, company, role, or raw intake text.
+- **Private leads:** Optional contact submissions (`email`, `company`, `role`, `monthlySpendBand`) are stored privately in Supabase behind Row Level Security (`service_role` only).
+- **Transactional email:** Sent via Resend when configured, capped at 50 emails/day globally and 3/hour per IP.
 
 ## Development
 
 ```bash
 pnpm install
+cp .env.example .env.local  # fill in Supabase, Groq, RATE_LIMIT_SECRET, and optional Resend keys
 pnpm dev
 ```
 
-The app runs at <http://localhost:3000> for `pnpm dev`.
+App runs at <http://localhost:3000>.
 
 ## Scripts
 
@@ -37,7 +41,7 @@ The app runs at <http://localhost:3000> for `pnpm dev`.
 | `build` | Production build |
 | `typecheck` | TypeScript strict mode check |
 | `lint` | ESLint (React + TypeScript rules) |
-| `test` | Vitest unit tests |
+| `test` | Vitest unit and regression tests (163 tests across 11 files) |
 
 ## Pricing Sources
 

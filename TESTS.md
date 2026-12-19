@@ -254,3 +254,14 @@ pnpm test:watch  # Watch mode
 ## CI Verification
 
 All tests, lint, type-check, and production build pass on every push via `.github/workflows/ci.yml`.
+
+
+---
+
+## Phase 4A / 4B Test Update (2026-12-19)
+
+Total automated tests: **163 passed across 11 files** (`pnpm test`).
+
+New regression suites:
+- `src/app/api/routes.regression.test.ts` (13 tests): invalid report UUIDs (400), missing report (404), DB timeout (503) & error (500), invalid lead payloads, duplicate lead (409), concurrent Postgres `23505` (409), independent rate-limit buckets, concurrent rate-limit burst, `callRpc` abort cancellation.
+- `src/app/api/phase4b.regression.test.ts` (10 tests): exact CTA threshold boundaries (`49.99`, `50`, `1000`, `1000.01`, `null`, `NaN`), oversized payload rejection (413), invalid spend band/intent (400), full optional-field persistence via `lead_create_v2`, HTML/text email rendering with disclaimers, Resend `provider_accepted` + `Idempotency-Key`, quota exhaustion (`quota_exceeded`), Resend rejection & timeout, concurrent duplicate email suppression (`[201, 409]`, 1 provider call), and public report privacy.

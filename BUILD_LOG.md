@@ -253,3 +253,36 @@ Verification (2026-12-19):
   - `POST /api/intake` (same IP immediately after lead 429): passed rate limit to live Groq extraction (HTTP 422 validation response — independent bucket confirmed)
   - Concurrent 5× `GET /api/reports/:id`: `[200, 200, 200, 200, 200]` in 1822ms
   - Unauthenticated direct Supabase RPC `rate_limit_lead_create`: HTTP 401
+
+
+---
+
+## Phase 4B — 2026-12-19 (Launch Experience, Lead Capture, Resend Integration, Dynamic OG)
+
+Shipped:
+- **Forward-only migration `006_leads_fields_and_email_delivery.sql`** (pushed to `mpjkrsfloguqlymjifav`):
+  - Added `company`, `role`, `monthly_spend_band`, `conversion_intent`, `email_status`, `email_provider_id`, `email_error`, `email_attempted_at`, `updated_at` to `leads`.
+  - Replaced UTC calendar-day unique index with `lead_create_v2` using transaction-scoped Postgres advisory lock (`pg_advisory_xact_lock`) for true rolling 24-hour concurrency-safe deduplication across UTC midnight.
+  - Added `email_quota_daily` (50/day global cap) and `rate_limit_email_ip_hour` (3/hr per IP) + `email_quota_reserve` and `lead_update_email_status` RPCs (`service_role`-only).
+- **Resend transactional email (`src/lib/email/resend.ts` + `src/app/api/leads/route.ts`):**
+  - Free-tier REST API integration with `RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`.
+  - HTML + plain-text report summary built from authoritative server-side snapshot with estimate & fictional-Meterline disclaimers.
+  - `Idempotency-Key: lead:<leadId>`, bounded 6s abort timeout, distinguishes `provider_accepted` from confirmed inbox delivery, preserves lead + report link on failure or missing config.
+  - **Blocker:** `RESEND_API_KEY`, `EMAIL_FROM`, and `APP_URL` are not configured in `.env.local`; no live email delivery could be tested yet.
+- **Results conversion & shareable reports (`src/components/results/share-and-convert.tsx`, `src/lib/conversion.ts`):**
+  - Shareable link generation (`POST /api/reports`) without email or signup + copy link.
+  - Exact CTA thresholds: `> $1,000/mo` (`committed_capacity`), `< $50/mo` (`price_alerts`), `$50–$1,000/mo` (`report_email`).
+  - Accessible optional lead form (`email` required; `company`, `role`, `monthlySpendBand` optional).
+  - Fixed raw `{&apos;}` typo in `/results` empty state.
+- **Dynamic Open Graph image (`src/app/report/[id]/opengraph-image.tsx`):** `1200×630` PNG via `next/og` showing savings figures with zero PII. Fixed Satori `display: flex` constraint caught during live verification.
+- **Report page polish (`src/app/report/[id]/ReportClient.tsx`):** Caught by browser verification — removed duplicate header/footer, fixed inverted Meterline 20% discount display (`meterlineSavingsMonthly` vs `meterlineMonthly`), and added table cell padding/overflow handling for 390px mobile.
+- **Docs updated:** `README.md`, `LANDING_COPY.md`, `ARCHITECTURE.md`, `TESTS.md`, `.env.example`, `BUILD_LOG.md`.
+
+Verification (2026-12-19):
+- `pnpm lint`: 0 errors, 9 pre-existing warnings
+- `pnpm typecheck`: PASS
+- `pnpm test`: 11/11 files, 163/163 tests PASS
+- `pnpm build`: PASS (Turbopack)
+- Live Groq AI extraction (`POST /api/intake`): **HTTP 200** (`openai` / `gpt-5.2` / `good_enough`, 0 errors, schema unchanged)
+- Live report + OG image + concurrent leads: `POST /api/reports` **201**, `GET /report/:id/opengraph-image` **200** (`image/png`, 37,422 bytes), concurrent `POST /api/leads` **`[201, 409]`** (`emailStatus: "skipped_unconfigured"`), `GET /report/:id` **200** (no email/company/PII, `og:image=true`)
+- Browser verification (`1440px` desktop & `390px` mobile): `/`, `/report/[id]`, `/results`, and `/workload` loaded with 0 console errors; 3 visual/math defects caught on `/report/[id]` and fixed above.

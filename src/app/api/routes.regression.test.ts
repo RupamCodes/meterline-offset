@@ -89,12 +89,12 @@ describe("Phase 4A API & RPC regression tests", () => {
       expect((await postLead(badReportIdReq)).status).toBe(400);
     });
 
-    it("returns 409 for duplicate lead detected by lead_duplicate_check", async () => {
+    it("returns 409 for duplicate lead detected by rolling 24h lead_create_v2", async () => {
       vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
         const rpc = getRpcNameFromUrl(url);
         if (rpc === "rate_limit_lead_create") return mockJsonResponse({ allowed: true });
-        if (rpc === "lead_duplicate_check") {
-          return mockJsonResponse({ id: VALID_UUID, created_at: new Date().toISOString() });
+        if (rpc === "lead_create_v2") {
+          return mockJsonResponse({ id: VALID_UUID, created_at: new Date().toISOString(), duplicate: true });
         }
         return mockJsonResponse(null);
       });
@@ -112,8 +112,7 @@ describe("Phase 4A API & RPC regression tests", () => {
       vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
         const rpc = getRpcNameFromUrl(url);
         if (rpc === "rate_limit_lead_create") return mockJsonResponse({ allowed: true });
-        if (rpc === "lead_duplicate_check") return mockJsonResponse(null);
-        if (rpc === "lead_create") {
+        if (rpc === "lead_create_v2") {
           return mockJsonResponse({ code: "23505", message: "duplicate key value violates unique constraint" }, 409);
         }
         return mockJsonResponse(null);

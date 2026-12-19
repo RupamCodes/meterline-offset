@@ -9,6 +9,7 @@ import { SummaryTiles } from "@/components/results/summary-tiles";
 import { LineCard } from "@/components/results/line-card";
 import { BreakdownBar } from "@/components/results/breakdown-bar";
 import { AssumptionsPanel } from "@/components/results/assumptions";
+import { ShareAndConvert } from "@/components/results/share-and-convert";
 import {
   loadPriority,
   createLocalStorageAdapter,
@@ -77,7 +78,7 @@ export default function ResultsPage() {
       <div className="mx-auto w-full max-w-3xl px-5 py-14 sm:px-8">
         <EmptyState
           title="No workload yet"
-          body="Describe at least one workload line — provider, model, volume, tokens — and the analysis will appear here. Nothing you enter is required except that; no email or account needed{&apos;}"
+          body="Describe at least one workload line — provider, model, volume, tokens — and the analysis will appear here. Nothing you enter is required except that; no email or account needed."
         />
       </div>
     );
@@ -183,6 +184,13 @@ export default function ResultsPage() {
           <LineCard key={la.line.id} index={i} la={la} />
         ))}
       </div>
+
+      <ShareAndConvert
+        lines={lines}
+        monthlySavings={analysis.totals.monthlySavings}
+        catalogVersion={state.catalogVersion}
+        catalogVerifiedAt={state.catalogVerifiedAt}
+      />
 
       <div className="mt-12">
         <AssumptionsPanel payload={{ ...state, lines }} />

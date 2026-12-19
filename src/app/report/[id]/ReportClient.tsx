@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { formatCurrency, formatNumber, formatPercent } from "@/components/results/format";
+import { classifyConversionIntent } from "@/lib/conversion";
 
 interface WorkloadLine {
   id: string;
@@ -127,28 +128,9 @@ export function ReportClient({ report }: ReportClientProps) {
   };
 
   return (
-    <div className="min-h-screen bg-paper">
-      <header className="sticky top-0 z-10 border-b border-line/70 bg-paper/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-5 sm:px-8">
-          <Link className="flex items-baseline gap-1.5 text-[15px] tracking-tight" href="/">
-            <span className="font-display text-xl font-semibold text-teal-deep">Offset</span>
-            <span className="text-ink-soft">by Meterline</span>
-          </Link>
-          <nav aria-label="Primary" className="flex items-center gap-5 text-sm text-ink-soft">
-            <a className="rounded-md border border-line-strong px-3 py-1.5 font-medium text-ink transition-colors hover:border-teal hover:text-teal-deep" href="/workload">
-              Workload editor
-            </a>
-            <a className="rounded-md border border-teal px-3 py-1.5 font-medium text-teal-deep transition-colors hover:bg-teal-tint" href="/results">
-              Results
-            </a>
-          </nav>
-        </div>
-      </header>
-
-      <main className="flex-1">
-        <div className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
-          {/* Report Header */}
-          <div className="mb-8">
+    <div className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
+      {/* Report Header */}
+      <div className="mb-8">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
               <div>
                 <h1 className="font-display text-3xl font-semibold text-ink">Offset Analysis Report</h1>
@@ -193,13 +175,15 @@ export function ReportClient({ report }: ReportClientProps) {
               />
             </div>
 
-            {/* Meterline Discount */}
-            {totals.meterlineMonthly > 0 && (
+            {/* Meterline Discount (hypothetical, fictional product) */}
+            {totals.meterlineSavingsMonthly > 0 && (
               <div className="mt-4 p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
-                <div className="flex items-center gap-2 text-emerald-700">
-                  <span className="font-semibold">Meterline Committed-Capacity Discount (20%):</span>
-                  <span className="font-mono text-lg">{formatCurrency(totals.meterlineMonthly)}/mo</span>
-                  <span className="text-sm">additional savings on optimized spend</span>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-emerald-700 text-sm">
+                  <span className="font-semibold">Hypothetical Meterline 20% discount (fictional):</span>
+                  <span className="font-mono font-semibold">{formatCurrency(totals.meterlineSavingsMonthly)}/mo</span>
+                  <span>additional savings ·</span>
+                  <span>Total with Meterline:</span>
+                  <span className="font-mono font-semibold">{formatCurrency(totals.meterlineMonthly)}/mo</span>
                 </div>
               </div>
             )}
@@ -212,29 +196,29 @@ export function ReportClient({ report }: ReportClientProps) {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left text-ink-faint border-b border-line">
-                    <th className="pb-2 font-medium">Provider</th>
-                    <th className="pb-2 font-medium">Model</th>
-                    <th className="pb-2 font-medium text-right">Monthly Requests</th>
-                    <th className="pb-2 font-medium text-right">Input Tokens</th>
-                    <th className="pb-2 font-medium text-right">Output Tokens</th>
-                    <th className="pb-2 font-medium">Task</th>
-                    <th className="pb-2 font-medium">Quality</th>
-                    <th className="pb-2 font-medium text-right">Prefix %</th>
-                    <th className="pb-2 font-medium text-right">Batch %</th>
+                    <th className="px-3 pb-2 font-medium first:pl-0">Provider</th>
+                    <th className="px-3 pb-2 font-medium">Model</th>
+                    <th className="px-3 pb-2 font-medium text-right">Monthly Requests</th>
+                    <th className="px-3 pb-2 font-medium text-right">Input Tokens</th>
+                    <th className="px-3 pb-2 font-medium text-right">Output Tokens</th>
+                    <th className="px-3 pb-2 font-medium">Task</th>
+                    <th className="px-3 pb-2 font-medium">Quality</th>
+                    <th className="px-3 pb-2 font-medium text-right">Prefix %</th>
+                    <th className="px-3 pb-2 font-medium text-right last:pr-0">Batch %</th>
                   </tr>
                 </thead>
                 <tbody>
                   {report.workload.map((line) => (
                     <tr key={line.id} className="border-b border-line/50">
-                      <td className="py-3 font-medium">{PROVIDER_LABELS[line.provider] || line.provider}</td>
-                      <td className="py-3 font-mono">{line.model}</td>
-                      <td className="py-3 text-right font-mono tabular-nums">{formatNumber(line.monthlyRequests)}</td>
-                      <td className="py-3 text-right font-mono tabular-nums">{formatNumber(line.inputTokensPerRequest)}</td>
-                      <td className="py-3 text-right font-mono tabular-nums">{formatNumber(line.outputTokensPerRequest)}</td>
-                      <td className="py-3">{TASK_LABELS[line.taskType] || line.taskType}</td>
-                      <td className="py-3">{QUALITY_LABELS[line.qualityRequirement] || line.qualityRequirement}</td>
-                      <td className="py-3 text-right font-mono tabular-nums">{line.repeatedInputPrefixPct}%</td>
-                      <td className="py-3 text-right font-mono tabular-nums">{line.batchEligiblePct}%</td>
+                      <td className="px-3 py-3 font-medium first:pl-0 whitespace-nowrap">{PROVIDER_LABELS[line.provider] || line.provider}</td>
+                      <td className="px-3 py-3 font-mono whitespace-nowrap">{line.model}</td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums">{formatNumber(line.monthlyRequests)}</td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums">{formatNumber(line.inputTokensPerRequest)}</td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums">{formatNumber(line.outputTokensPerRequest)}</td>
+                      <td className="px-3 py-3 whitespace-nowrap">{TASK_LABELS[line.taskType] || line.taskType}</td>
+                      <td className="px-3 py-3 whitespace-nowrap">{QUALITY_LABELS[line.qualityRequirement] || line.qualityRequirement}</td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums">{line.repeatedInputPrefixPct}%</td>
+                      <td className="px-3 py-3 text-right font-mono tabular-nums last:pr-0">{line.batchEligiblePct}%</td>
                     </tr>
                   ))}
                 </tbody>
@@ -282,24 +266,26 @@ export function ReportClient({ report }: ReportClientProps) {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="text-left text-ink-faint border-b border-line">
-                          <th className="pb-2 font-medium w-40">Scenario</th>
-                          <th className="pb-2 font-medium text-right">Monthly Cost</th>
-                          <th className="pb-2 font-medium text-right">Savings vs Stay</th>
-                          <th className="pb-2 font-medium">Notes</th>
+                          <th className="px-3 pb-2 font-medium min-w-[140px]">Scenario</th>
+                          <th className="px-3 pb-2 font-medium text-right whitespace-nowrap">Monthly Cost</th>
+                          <th className="px-3 pb-2 font-medium text-right whitespace-nowrap">Savings vs Stay</th>
+                          <th className="px-3 pb-2 font-medium min-w-[200px]">Notes</th>
                         </tr>
                       </thead>
                       <tbody>
                         {lineAnalysis.scenarios.map((scenario, i) => (
                           <tr key={i} className={`border-b border-line/50 ${SCENARIO_COLORS[scenario.kind] || ""}`}>
-                            <td className="py-2 font-medium flex items-center gap-2">
-                              <span>{SCENARIO_ICONS[scenario.kind] || ""}</span>
-                              {scenario.label}
+                            <td className="px-3 py-2 font-medium whitespace-nowrap">
+                              <span className="inline-flex items-center gap-2">
+                                <span>{SCENARIO_ICONS[scenario.kind] || ""}</span>
+                                {scenario.label}
+                              </span>
                             </td>
-                            <td className="py-2 text-right font-mono tabular-nums">{formatCurrency(scenario.monthlyCost)}</td>
-                            <td className="py-2 text-right font-mono tabular-nums text-emerald">
+                            <td className="px-3 py-2 text-right font-mono tabular-nums whitespace-nowrap">{formatCurrency(scenario.monthlyCost)}</td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald whitespace-nowrap">
                               {scenario.savingsVsStay > 0 ? `+${formatCurrency(scenario.savingsVsStay)}` : "—"}
                             </td>
-                            <td className="py-2 text-sm text-ink-soft max-w-md">
+                            <td className="px-3 py-2 text-sm text-ink-soft max-w-md">
                               {scenario.notes.join("; ")}
                             </td>
                           </tr>
@@ -339,15 +325,15 @@ export function ReportClient({ report }: ReportClientProps) {
               />
             </div>
 
-            {totals.meterlineMonthly > 0 && (
+            {totals.meterlineSavingsMonthly > 0 && (
               <div className="mt-4 p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                  <div className="flex items-center gap-2 text-emerald-700">
-                    <span className="font-semibold">Meterline 20% discount on optimized spend:</span>
-                    <span className="font-mono text-lg">{formatCurrency(totals.meterlineMonthly)}/mo</span>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-sm">
+                  <div className="flex flex-wrap items-center gap-2 text-emerald-700">
+                    <span className="font-semibold">Hypothetical Meterline 20% discount (fictional):</span>
+                    <span className="font-mono font-semibold">{formatCurrency(totals.meterlineSavingsMonthly)}/mo</span>
                   </div>
-                  <div className="text-sm text-emerald-600">
-                    Total optimized with Meterline: <span className="font-mono font-semibold">{formatCurrency(totals.optimizedMonthly - totals.meterlineMonthly)}/mo</span>
+                  <div className="text-emerald-700">
+                    Total optimized with Meterline: <span className="font-mono font-semibold">{formatCurrency(totals.meterlineMonthly)}/mo</span>
                   </div>
                 </div>
               </div>
@@ -371,24 +357,40 @@ export function ReportClient({ report }: ReportClientProps) {
 
           {/* CTA */}
           <section className="p-5 bg-teal-50 border border-teal-200 rounded-lg">
-            {totals.monthlySavings >= 1000 ? (
+            {classifyConversionIntent(totals.monthlySavings) === "committed_capacity" ? (
               <div className="text-center">
-                <h3 className="font-semibold text-teal-900 mb-2">Significant savings detected! 🎉</h3>
-                <p className="text-teal-700 mb-4">
-                  You could save <span className="font-mono font-semibold">{formatCurrency(totals.monthlySavings)}/mo</span> ({formatCurrency(totals.annualSavings)}/yr).
+                <h3 className="font-semibold text-teal-900 mb-2">Significant estimated savings detected</h3>
+                <p className="text-teal-700 mb-2">
+                  Estimated savings: <span className="font-mono font-semibold">{formatCurrency(totals.monthlySavings)}/mo</span> ({formatCurrency(totals.annualSavings)}/yr).
                 </p>
-                <a
-                  href={`mailto:hello@meterline.com?subject=${encodeURIComponent(`Meterline Inquiry - Offset Report ${savingsPct}% Savings`)}`}
+                <p className="text-xs text-teal-800/80 mb-4">
+                  Meterline is a fictional product created for this assessment. Any 20% committed-capacity discount shown is hypothetical.
+                </p>
+                <Link
+                  href="/workload"
                   className="inline-flex items-center gap-2 px-5 py-3 bg-teal text-white font-semibold rounded-lg hover:bg-teal-deep transition-colors"
                 >
-                  Contact Meterline for committed-capacity pricing
-                </a>
+                  Adjust workload assumptions
+                </Link>
+              </div>
+            ) : classifyConversionIntent(totals.monthlySavings) === "price_alerts" ? (
+              <div className="text-center">
+                <h3 className="font-semibold text-teal-900 mb-2">Your workload is already efficient</h3>
+                <p className="text-teal-700 mb-2">
+                  Current estimated savings: <span className="font-mono font-semibold">{formatCurrency(totals.monthlySavings)}/mo</span> (under $50/mo).
+                </p>
+                <p className="text-xs text-teal-800/80 mb-4">
+                  Automated price monitoring is not active in this assessment build.
+                </p>
+                <Link href="/workload" className="inline-flex items-center gap-2 px-5 py-3 border border-teal text-teal font-semibold rounded-lg hover:bg-teal-50 transition-colors">
+                  Model another workload
+                </Link>
               </div>
             ) : (
               <div className="text-center">
                 <h3 className="font-semibold text-teal-900 mb-2">Want to model another workload?</h3>
                 <p className="text-teal-700 mb-4">
-                  Current savings: <span className="font-mono font-semibold">{formatCurrency(totals.monthlySavings)}/mo</span>.
+                  Current estimated savings: <span className="font-mono font-semibold">{formatCurrency(totals.monthlySavings)}/mo</span>.
                 </p>
                 <Link href="/workload" className="inline-flex items-center gap-2 px-5 py-3 border border-teal text-teal font-semibold rounded-lg hover:bg-teal-50 transition-colors">
                   Open workload editor
@@ -396,14 +398,6 @@ export function ReportClient({ report }: ReportClientProps) {
               </div>
             )}
           </section>
-        </div>
-      </main>
-
-      <footer className="border-t border-line/70">
-        <div className="mx-auto w-full max-w-6xl px-5 py-6 text-xs text-ink-faint sm:px-8">
-          <p>Offset by Meterline — Report generated {new Date(report.created_at).toLocaleDateString()}. Prices verified against provider-published sources.</p>
-        </div>
-      </footer>
     </div>
   );
 }

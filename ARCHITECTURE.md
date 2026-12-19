@@ -204,3 +204,15 @@ pnpm typecheck  # tsc --noEmit
 pnpm test       # Vitest (138 tests)
 pnpm build      # Next.js production build (6 routes)
 ```
+
+
+---
+
+## Phase 4A / 4B Backend & Conversion Updates (2026-12-19)
+
+- **Single typed RPC transport (`src/lib/supabase-rpc.ts`):** All Supabase RPC calls use native `fetch` + `AbortController` with a 5s bounded timeout and real cancellation, typed against `Database["public"]["Functions"]`. No credentials, emails, or full payloads are logged.
+- **Independent rate-limit buckets (`005_independent_rate_limits_and_lead_dedup.sql`):** Dedicated `rate_limit_report_ip_hour` (10/hr) and `rate_limit_lead_ip_hour` (5/hr) tables isolated from AI intake (`5/hr` IP, `5/min` global, `40/day` global, `$5/day` ceiling).
+- **Rolling 24h concurrency-safe lead deduplication (`006_leads_fields_and_email_delivery.sql`):** `lead_create_v2` acquires a transaction-scoped advisory lock (`pg_advisory_xact_lock`) keyed by normalized email + `report_id`, preventing duplicates across UTC midnight and concurrent submissions. Stores `company`, `role`, `monthly_spend_band`, `conversion_intent`, and `email_status`.
+- **Transactional email (`src/lib/email/resend.ts`):** Uses Resend REST API with `Idempotency-Key: lead:<leadId>`, HTML + plain-text templates, fictional-Meterline disclaimers, and durable quotas (`email_quota_reserve`: 50/day global, 3/hr per IP). Distinguishes `provider_accepted` from confirmed inbox delivery and preserves captured leads + report links on failure or missing configuration.
+- **Shareable reports & social preview:** `src/app/report/[id]/opengraph-image.tsx` renders a dynamic `1200×630` PNG via `next/og` containing only non-PII savings figures.
+- **Conversion thresholds (`src/lib/conversion.ts`):** `> $1,000/mo` (`committed_capacity`), `< $50/mo` (`price_alerts`), `$50–$1,000/mo` (`report_email`).

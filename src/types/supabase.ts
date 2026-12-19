@@ -165,6 +165,55 @@ export interface Database {
         Args: { p_email: string; p_source: string; p_report_id?: string | null };
         Returns: { id: string; created_at: string };
       };
+      lead_create_v2: {
+        Args: {
+          p_email: string;
+          p_source: string;
+          p_report_id?: string | null;
+          p_company?: string | null;
+          p_role?: string | null;
+          p_monthly_spend_band?: string | null;
+          p_conversion_intent?: "committed_capacity" | "price_alerts" | "report_email";
+          p_initial_email_status?:
+            | "not_requested"
+            | "pending"
+            | "provider_accepted"
+            | "failed"
+            | "skipped_unconfigured"
+            | "quota_exceeded"
+            | "duplicate_suppressed";
+        };
+        Returns: { id: string; created_at: string; duplicate: boolean };
+      };
+      lead_update_email_status: {
+        Args: {
+          p_lead_id: string;
+          p_status:
+            | "not_requested"
+            | "pending"
+            | "provider_accepted"
+            | "failed"
+            | "skipped_unconfigured"
+            | "quota_exceeded"
+            | "duplicate_suppressed";
+          p_provider_id?: string | null;
+          p_error?: string | null;
+        };
+        Returns: { id: string; email_status: string } | null;
+      };
+      email_quota_reserve: {
+        Args: {
+          p_ip_hash: string;
+          p_daily_limit?: number;
+          p_ip_hour_limit?: number;
+        };
+        Returns: {
+          allowed: boolean;
+          reason?: string;
+          daily_used?: number;
+          daily_remaining?: number;
+        };
+      };
       rate_limit_lead_create: {
         Args: { p_ip_hash: string };
         Returns: { allowed: boolean };
