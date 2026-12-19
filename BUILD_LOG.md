@@ -132,7 +132,7 @@ What was verified in tests only, NOT in a browser:
 
 ---
 
-## Final verification summary (2026-12-18)
+## Final verification summary (2026-12-19)
 
 | Check | Result |
 | --- | --- |
@@ -225,3 +225,31 @@ Commit hashes:
 - [current]: Phase 3B fixes (TypeScript, SQL, rate limiting, reports, AI validation, tests, docs)
 
 Ready for Phase 4 planning.
+
+---
+
+## Phase 4A — 2026-12-19 (Backend Recovery & Security Stabilization)
+
+Root causes identified and fixed:
+- **Syntax/parse blocker (misdiagnosed previously as Turbopack `Promise`/`https` bug):** `src/app/api/leads/route.ts` line 70 was missing the closing `}` for the `https.request` response callback, breaking `typecheck`, `lint`, and `next build`.
+- **Unsafe debug routes & unused dep:** Removed `/api/test-http` and `/api/test-supabase` (which invoked `rate_limit_lead_create` with `SUPABASE_SERVICE_ROLE_KEY` via unauthenticated `GET`). Removed unused `undici`. Added `supabase/.temp/` to `.gitignore`.
+- **Fragmented transport & verbose logging:** Consolidated all Supabase RPC calls onto `src/lib/supabase-rpc.ts` (`fetch` + `AbortController` bounded timeout with real cancellation, typed against `Database["public"]["Functions"]`, no `any`, no credential/email/payload logging).
+- **HTTP status semantics:** `/api/intake` now returns `503` on database failure/timeout (via `unavailable: true`) and `429` only on actual quota exhaustion.
+- **Database migrations:**
+  - Fixed stray `h` syntax error in `supabase/migrations/001_rate_limits.sql` (`END IF;h` → `END IF;`).
+  - Added and pushed forward-only `supabase/migrations/005_independent_rate_limits_and_lead_dedup.sql` to linked project `mpjkrsfloguqlymjifav`: dedicated `rate_limit_report_ip_hour` and `rate_limit_lead_ip_hour` tables isolated from AI intake, case-insensitive `lead_duplicate_check`, and concurrency-safe unique index `leads_unique_email_report_day_idx` (mapped from Postgres `23505` to HTTP `409`). All RPCs remain `service_role`-only.
+- **Reports UI cleanup:** Fixed uninterpolated `mailto:` subject in `src/app/report/[id]/ReportClient.tsx` and replaced placeholder `/price-alerts` link with `/workload`.
+
+Verification (2026-12-19):
+- `pnpm lint`: 0 errors, 9 pre-existing warnings
+- `pnpm typecheck`: PASS
+- `pnpm test`: 10/10 files, 153/153 tests PASS (added `src/app/api/routes.regression.test.ts` with 13 regression tests)
+- `pnpm build`: PASS (Turbopack, debug routes absent)
+- Live integration against local production server (`next start -p 3099`):
+  - `GET /api/test-http`: 404, `GET /api/test-supabase`: 404
+  - `GET /api/reports/not-a-uuid`: 400, missing UUID: 404
+  - `POST /api/reports`: 201, `GET /api/reports/:id`: 200 (no PII/email), `GET /report/:id`: 200 (no raw `{savingsPct}` or `/price-alerts`)
+  - `POST /api/leads`: 201, uppercase duplicate: 409, burst `#3–#6`: `[400, 400, 400, 429]`
+  - `POST /api/intake` (same IP immediately after lead 429): passed rate limit to live Groq extraction (HTTP 422 validation response — independent bucket confirmed)
+  - Concurrent 5× `GET /api/reports/:id`: `[200, 200, 200, 200, 200]` in 1822ms
+  - Unauthenticated direct Supabase RPC `rate_limit_lead_create`: HTTP 401

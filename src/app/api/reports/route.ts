@@ -5,27 +5,11 @@
  * All validation done server-side with allowlisted fields only.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { analyzeWorkload } from "@/domain/cost/engine";
 import type { WorkloadLine } from "@/domain/workload/schema";
 import { CATALOG, PROVIDER_MODELS } from "@/domain/pricing";
-import type { Database } from "@/types/supabase";
 import { hashIp, getClientIp } from "@/lib/ai/groq";
-
-// Server-only Supabase client with service role (initialized lazily for build-time compatibility)
-let supabase: SupabaseClient<Database> | null = null;
-function getSupabase(): SupabaseClient<Database> | null {
-  if (supabase) return supabase;
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !supabaseServiceKey) {
-    return null;
-  }
-  supabase = createClient<Database>(supabaseUrl, supabaseServiceKey, {
-    auth: { persistSession: false },
-  });
-  return supabase;
-}
+import { callRpc } from "@/lib/supabase-rpc";
 
 function getRateLimitSecret(): string | null {
   const secret = process.env.RATE_LIMIT_SECRET;
@@ -42,42 +26,33 @@ interface CreateReportRequest {
   // Client-provided analysis/totals are IGNORED - server recalculates
 }
 
-type RateLimitResult = { allowed: boolean };
-
 export async function POST(request: NextRequest) {
-  const supabaseClient = getSupabase();
   const rateLimitSecret = getRateLimitSecret();
-
-  if (!supabaseClient || !rateLimitSecret) {
+  if (!rateLimitSecret) {
     return NextResponse.json(
-      { error: "Database or rate limit secret not configured" },
+      { error: "Rate limit secret not configured" },
       { status: 503 },
     );
   }
-
-  // TypeScript narrowing: we know supabaseClient is non-null here
-  // Use type assertion for RPC calls to avoid Database function type issues
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const client = supabaseClient as any;
 
   // Rate limiting for report creation (separate from AI intake)
   const ip = getClientIp(request);
   const hashedIp = hashIp(ip, rateLimitSecret);
 
-  // Check report creation rate limit via RPC
-  const rateLimitResult = await client.rpc("rate_limit_report_create", {
+  // Check report creation rate limit via RPC with timeout
+  const rateLimitResult = await callRpc("rate_limit_report_create", {
     p_ip_hash: hashedIp,
   });
 
   if (rateLimitResult.error) {
-    console.error("Report creation rate limit check error:", rateLimitResult.error);
+    console.error("Report creation rate limit check error:", rateLimitResult.error.message);
     return NextResponse.json(
       { error: "Rate limit check failed" },
-      { status: 500 },
+      { status: 503 },
     );
   }
 
-  const rateLimitData = rateLimitResult.data as RateLimitResult | null;
+  const rateLimitData = rateLimitResult.data;
   if (!rateLimitData?.allowed) {
     return NextResponse.json(
       { error: "Report creation rate limit exceeded (10 per hour)" },
@@ -242,7 +217,7 @@ export async function POST(request: NextRequest) {
 
   // Store in Supabase using RPC for validation
   // The RPC does server-side validation and stores the actual calculated analysis/totals
-  const { data: dbData, error: dbError } = await client.rpc("report_create", {
+  const { data: dbData, error: dbError } = await callRpc("report_create", {
     p_workload: validatedWorkload,
     p_catalog_version: catalogVersion,
     p_catalog_verified_at: catalogVerifiedAt,
@@ -251,10 +226,10 @@ export async function POST(request: NextRequest) {
   });
 
   if (dbError) {
-    console.error("Report creation error:", dbError);
+    console.error("Report creation error:", dbError.message);
     return NextResponse.json(
       { error: "Failed to create report" },
-      { status: 500 },
+      { status: dbError.isTimeout || dbError.isUnconfigured ? 503 : 500 },
     );
   }
 

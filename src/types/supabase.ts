@@ -145,7 +145,7 @@ export interface Database {
         Returns: { allowed: boolean };
       };
       report_create: {
-        Args: { p_workload: WorkloadLine[]; p_catalog_version: string; p_catalog_verified_at: string };
+        Args: { p_workload: WorkloadLine[]; p_catalog_version: string; p_catalog_verified_at: string; p_analysis: Record<string, unknown>; p_totals: Record<string, unknown> };
         Returns: { id: string; created_at: string };
       };
       report_get: {
@@ -162,8 +162,37 @@ export interface Database {
         } | null;
       };
       lead_create: {
-        Args: { p_email: string; p_report_id?: string | null; p_source: string };
+        Args: { p_email: string; p_source: string; p_report_id?: string | null };
         Returns: { id: string; created_at: string };
+      };
+      rate_limit_lead_create: {
+        Args: { p_ip_hash: string };
+        Returns: { allowed: boolean };
+      };
+      intake_rate_limit_check_and_reserve: {
+        Args: {
+          p_ip_hash: string;
+          p_ip_limit: number;
+          p_global_minute_limit: number;
+          p_global_day_limit: number;
+          p_budget_amount: number;
+          p_budget_daily_limit: number;
+        };
+        Returns: {
+          allowed: boolean;
+          reason?: string;
+          retry_after?: number;
+          budget_spent?: number;
+          budget_remaining?: number;
+        };
+      };
+      intake_budget_release: {
+        Args: { p_day_key: string; p_amount_cents: number };
+        Returns: void;
+      };
+      lead_duplicate_check: {
+        Args: { p_email: string; p_report_id: string; p_since: string };
+        Returns: { id: string; created_at: string } | null;
       };
     };
     Enums: Record<string, never>;

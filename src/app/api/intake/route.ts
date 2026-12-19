@@ -1,11 +1,11 @@
 /**
  * POST /api/intake
  * AI-powered workload extraction from plain English.
- * Rate-limited, validated, and budget-protected.
+ * Rate-limited, validated, and budget-protected via consolidated atomic RPC.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { extractWorkload, hashIp, getClientIp } from "@/lib/ai/groq";
-import { rateLimitCheck, reserveBudget, releaseBudget, isRateLimitStorageAvailable } from "@/lib/rate-limit";
+import { rateLimitCheck, isRateLimitStorageAvailable } from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
   // Check if rate limit storage is available
@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Rate limiting
+  // Rate limiting + budget check (single atomic RPC)
   const ip = getClientIp(request);
   const rateLimitSecret = process.env.RATE_LIMIT_SECRET;
   if (!rateLimitSecret) {
@@ -29,28 +29,17 @@ export async function POST(request: NextRequest) {
 
   const rateLimitResult = await rateLimitCheck(hashedIp);
   if (!rateLimitResult.allowed) {
+    if (rateLimitResult.unavailable) {
+      return NextResponse.json(
+        { error: "Rate limit check unavailable" },
+        { status: 503 },
+      );
+    }
     return NextResponse.json(
-      { error: "Rate limit exceeded", retryAfter: rateLimitResult.retryAfter },
+      { error: "Rate limit exceeded", retryAfter: rateLimitResult.retryAfter, reason: rateLimitResult.reason },
       { status: 429, headers: { "Retry-After": String(rateLimitResult.retryAfter) } },
     );
   }
-
-  // Budget reservation for AI call
-  const budgetReserved = await reserveBudget();
-  if (!budgetReserved) {
-    return NextResponse.json(
-      { error: "Daily AI budget exhausted" },
-      { status: 503 },
-    );
-  }
-
-  let budgetReleased = false;
-  const release = () => {
-    if (!budgetReleased) {
-      budgetReleased = true;
-      releaseBudget();
-    }
-  };
 
   try {
     // Parse request
@@ -58,7 +47,6 @@ export async function POST(request: NextRequest) {
     try {
       body = await request.json();
     } catch {
-      release();
       return NextResponse.json(
         { error: "Invalid JSON body" },
         { status: 400 },
@@ -67,7 +55,6 @@ export async function POST(request: NextRequest) {
 
     // Validate request structure
     if (!body || typeof body !== "object" || !("description" in body)) {
-      release();
       return NextResponse.json(
         { error: "Missing 'description' field" },
         { status: 400 },
@@ -78,7 +65,6 @@ export async function POST(request: NextRequest) {
 
     // Validate description
     if (typeof description !== "string" || description.trim().length === 0) {
-      release();
       return NextResponse.json(
         { error: "Description must be a non-empty string" },
         { status: 400 },
@@ -86,7 +72,6 @@ export async function POST(request: NextRequest) {
     }
 
     if (description.length > 5000) {
-      release();
       return NextResponse.json(
         { error: "Description too long (max 5000 characters)" },
         { status: 400 },
@@ -99,8 +84,6 @@ export async function POST(request: NextRequest) {
     const result = await extractWorkload(
       { description: description.trim(), maxWorkloads: maxW },
     );
-
-    release();
 
     // Return both valid workloads and errors/warnings for user review
     if (result.errors.length > 0) {
@@ -121,7 +104,6 @@ export async function POST(request: NextRequest) {
       { status: 200 },
     );
   } catch (error) {
-    release();
     console.error("Intake error:", error);
     return NextResponse.json(
       { error: "Internal server error" },

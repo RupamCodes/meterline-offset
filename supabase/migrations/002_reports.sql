@@ -1,5 +1,5 @@
 -- Reports table for immutable calculation snapshots
--- Version: 3
+-- Version: 4
 -- Description: Stores versioned workload analysis reports under unguessable identifiers
 
 -- Enable required extensions
@@ -52,17 +52,6 @@ CREATE POLICY "Service role full access" ON leads
 -- NO PUBLIC READ POLICY - reports are accessed only via RPC with service role
 -- This prevents unrestricted database queries
 
--- Explicitly grant execute on RPC functions to service_role only
-GRANT EXECUTE ON FUNCTION report_create TO service_role;
-GRANT EXECUTE ON FUNCTION report_get TO service_role;
-GRANT EXECUTE ON FUNCTION lead_create TO service_role;
-GRANT EXECUTE ON FUNCTION rate_limit_report_create TO service_role;
-
-REVOKE EXECUTE ON FUNCTION report_create FROM anon, authenticated;
-REVOKE EXECUTE ON FUNCTION report_get FROM anon, authenticated;
-REVOKE EXECUTE ON FUNCTION lead_create FROM anon, authenticated;
-REVOKE EXECUTE ON FUNCTION rate_limit_report_create FROM anon, authenticated;
-
 -- ============================================================
 -- RPC functions for report management
 -- ============================================================
@@ -78,9 +67,9 @@ CREATE OR REPLACE FUNCTION report_create(
     p_totals JSONB
 )
 RETURNS JSONB
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_report_id UUID;
@@ -193,14 +182,14 @@ BEGIN
         'created_at', NOW()
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+$$;
 
 -- Get report by ID (service role only via RLS)
 CREATE OR REPLACE FUNCTION report_get(p_id UUID)
 RETURNS JSONB
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_report RECORD;
@@ -224,18 +213,18 @@ BEGIN
         'created_at', v_report.created_at
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+$$;
 
 -- Create lead (separate from report, no PII in report)
 CREATE OR REPLACE FUNCTION lead_create(
     p_email TEXT,
-    p_report_id UUID DEFAULT NULL,
-    p_source TEXT
+    p_source TEXT,
+    p_report_id UUID DEFAULT NULL
 )
 RETURNS JSONB
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_lead_id UUID;
@@ -256,7 +245,7 @@ BEGIN
 
     RETURN jsonb_build_object('id', v_lead_id, 'created_at', NOW());
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+$$;
 
 -- ============================================================
 -- Rate limiting for report creation
@@ -265,9 +254,9 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 -- Check rate limit for report creation (separate from AI intake)
 CREATE OR REPLACE FUNCTION rate_limit_report_create(p_ip_hash TEXT)
 RETURNS JSONB
+SET search_path = public, pg_temp
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_window_start TIMESTAMPTZ;
@@ -313,4 +302,78 @@ BEGIN
 
     RETURN jsonb_build_object('allowed', FALSE);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+$$;
+
+-- ============================================================
+-- Rate limiting for lead creation
+-- ============================================================
+
+-- Check rate limit for lead creation (separate from AI intake and reports)
+CREATE OR REPLACE FUNCTION rate_limit_lead_create(p_ip_hash TEXT)
+RETURNS JSONB
+SET search_path = public, pg_temp
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+    v_window_start TIMESTAMPTZ;
+    v_current_count INTEGER;
+    v_limit INTEGER := 5; -- 5 leads per hour per IP
+BEGIN
+    v_window_start := date_trunc('hour', NOW());
+
+    UPDATE rate_limit_ip_hour
+    SET count = count + 1
+    WHERE ip_hash = p_ip_hash AND window_start = v_window_start AND count < v_limit
+    RETURNING count INTO v_current_count;
+
+    IF FOUND THEN
+        RETURN jsonb_build_object('allowed', TRUE);
+    END IF;
+
+    SELECT count INTO v_current_count
+    FROM rate_limit_ip_hour
+    WHERE ip_hash = p_ip_hash AND window_start = v_window_start;
+
+    IF v_current_count IS NULL THEN
+        BEGIN
+            INSERT INTO rate_limit_ip_hour (ip_hash, window_start, count)
+            VALUES (p_ip_hash, v_window_start, 1);
+            RETURN jsonb_build_object('allowed', TRUE);
+        EXCEPTION WHEN unique_violation THEN
+            SELECT count INTO v_current_count
+            FROM rate_limit_ip_hour
+            WHERE ip_hash = p_ip_hash AND window_start = v_window_start;
+            IF v_current_count >= v_limit THEN
+                RETURN jsonb_build_object('allowed', FALSE);
+            END IF;
+            UPDATE rate_limit_ip_hour
+            SET count = count + 1
+            WHERE ip_hash = p_ip_hash AND window_start = v_window_start AND count < v_limit
+            RETURNING count INTO v_current_count;
+            IF FOUND THEN
+                RETURN jsonb_build_object('allowed', TRUE);
+            END IF;
+        END;
+    END IF;
+
+    RETURN jsonb_build_object('allowed', FALSE);
+END;
+$$;
+
+-- ============================================================
+-- GRANT/REVOKE - Must come AFTER function definitions
+-- ============================================================
+
+-- Explicitly grant execute on RPC functions to service_role only
+GRANT EXECUTE ON FUNCTION report_create TO service_role;
+GRANT EXECUTE ON FUNCTION report_get TO service_role;
+GRANT EXECUTE ON FUNCTION lead_create TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_report_create TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_lead_create TO service_role;
+
+REVOKE EXECUTE ON FUNCTION report_create FROM anon, authenticated, PUBLIC;
+REVOKE EXECUTE ON FUNCTION report_get FROM anon, authenticated, PUBLIC;
+REVOKE EXECUTE ON FUNCTION lead_create FROM anon, authenticated, PUBLIC;
+REVOKE EXECUTE ON FUNCTION rate_limit_report_create FROM anon, authenticated, PUBLIC;
+REVOKE EXECUTE ON FUNCTION rate_limit_lead_create FROM anon, authenticated, PUBLIC;

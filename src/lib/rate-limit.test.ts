@@ -1,11 +1,11 @@
 /**
- * Regression tests for rate limiting and budget enforcement (Phase 3B).
- * Tests atomic rate limiting, token budgeting, and $5 daily ceiling.
+ * Regression tests for rate limiting and budget enforcement (Phase 3B/4).
+ * Tests consolidated atomic rate limiting, token budgeting, and $5 daily ceiling.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-describe("Rate limiting - atomic operations", () => {
+describe("Consolidated rate limiting - atomic operations", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
@@ -18,38 +18,54 @@ describe("Rate limiting - atomic operations", () => {
     delete process.env.SUPABASE_URL;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     delete process.env.RATE_LIMIT_SECRET;
+    vi.restoreAllMocks();
   });
 
-  it("checks IP hourly limit atomically", async () => {
-    const mockRpc = vi.fn()
-      .mockResolvedValueOnce({ data: { allowed: true }, error: null }) // IP
-      .mockResolvedValueOnce({ data: { allowed: true }, error: null }) // Global minute
-      .mockResolvedValueOnce({ data: { allowed: true }, error: null }); // Global day
-
-    vi.doMock("@supabase/supabase-js", () => ({
-      createClient: () => ({ rpc: mockRpc }),
-    }));
+  it("allows request when all limits pass", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ allowed: true, budget_spent: 0.10, budget_remaining: 4.90 }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
 
     const { rateLimitCheck } = await import("./rate-limit");
 
     const result = await rateLimitCheck("a".repeat(16));
     expect(result.allowed).toBe(true);
     expect(result.retryAfter).toBe(0);
-    expect(mockRpc).toHaveBeenCalledTimes(3);
+    expect(result.budgetSpent).toBe(0.10);
+    expect(result.budgetRemaining).toBe(4.90);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledWith(
+      "https://test.supabase.co/rest/v1/rpc/intake_rate_limit_check_and_reserve",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          "Authorization": "Bearer test-key",
+          "apikey": "test-key",
+        }),
+        body: JSON.stringify({
+          p_ip_hash: "a".repeat(16),
+          p_ip_limit: 5,
+          p_global_minute_limit: 5,
+          p_global_day_limit: 40,
+          p_budget_amount: 0.10,
+          p_budget_daily_limit: 5.00,
+        }),
+      })
+    );
   });
 
   it("rejects when IP hourly limit exceeded", async () => {
-    const mockRpc = vi.fn()
-      .mockResolvedValueOnce({
-        data: { allowed: false, reset_at: Math.floor(Date.now() / 1000) + 3600 },
-        error: null,
-      })
-      .mockResolvedValueOnce({ data: { allowed: true }, error: null })
-      .mockResolvedValueOnce({ data: { allowed: true }, error: null });
-
-    vi.doMock("@supabase/supabase-js", () => ({
-      createClient: () => ({ rpc: mockRpc }),
-    }));
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        allowed: false,
+        reason: "IP hourly rate limit exceeded",
+        retry_after: 3600,
+      }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
 
     const { rateLimitCheck } = await import("./rate-limit");
 
@@ -60,14 +76,15 @@ describe("Rate limiting - atomic operations", () => {
   });
 
   it("rejects when global minute limit exceeded", async () => {
-    const mockRpc = vi.fn()
-      .mockResolvedValueOnce({ data: { allowed: true }, error: null })
-      .mockResolvedValueOnce({ data: { allowed: false }, error: null })
-      .mockResolvedValueOnce({ data: { allowed: true }, error: null });
-
-    vi.doMock("@supabase/supabase-js", () => ({
-      createClient: () => ({ rpc: mockRpc }),
-    }));
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        allowed: false,
+        reason: "Global per-minute rate limit exceeded",
+        retry_after: 60,
+      }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
 
     const { rateLimitCheck } = await import("./rate-limit");
 
@@ -77,14 +94,15 @@ describe("Rate limiting - atomic operations", () => {
   });
 
   it("rejects when global daily limit exceeded", async () => {
-    const mockRpc = vi.fn()
-      .mockResolvedValueOnce({ data: { allowed: true }, error: null })
-      .mockResolvedValueOnce({ data: { allowed: true }, error: null })
-      .mockResolvedValueOnce({ data: { allowed: false }, error: null });
-
-    vi.doMock("@supabase/supabase-js", () => ({
-      createClient: () => ({ rpc: mockRpc }),
-    }));
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        allowed: false,
+        reason: "Global daily rate limit exceeded",
+        retry_after: 86400,
+      }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
 
     const { rateLimitCheck } = await import("./rate-limit");
 
@@ -93,10 +111,27 @@ describe("Rate limiting - atomic operations", () => {
     expect(result.reason).toBe("Global daily rate limit exceeded");
   });
 
+  it("rejects when daily budget exhausted", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        allowed: false,
+        reason: "Daily AI budget exhausted",
+        retry_after: 86400,
+        budget_spent: 5.00,
+      }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { rateLimitCheck } = await import("./rate-limit");
+
+    const result = await rateLimitCheck("a".repeat(16));
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toBe("Daily AI budget exhausted");
+  });
+
   it("rejects invalid IP hash format", async () => {
-    vi.doMock("@supabase/supabase-js", () => ({
-      createClient: () => ({ rpc: vi.fn() }),
-    }));
+    vi.stubGlobal("fetch", vi.fn());
 
     const { rateLimitCheck } = await import("./rate-limit");
 
@@ -106,11 +141,23 @@ describe("Rate limiting - atomic operations", () => {
   });
 
   it("fails closed when Supabase returns error", async () => {
-    const mockRpc = vi.fn().mockResolvedValueOnce({ data: null, error: { message: "DB error" } });
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      text: async () => "DB error",
+    });
+    vi.stubGlobal("fetch", mockFetch);
 
-    vi.doMock("@supabase/supabase-js", () => ({
-      createClient: () => ({ rpc: mockRpc }),
-    }));
+    const { rateLimitCheck } = await import("./rate-limit");
+
+    const result = await rateLimitCheck("a".repeat(16));
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toBe("Rate limit check failed");
+  });
+
+  it("fails closed on RPC timeout", async () => {
+    const mockFetch = vi.fn().mockRejectedValue(new DOMException("Aborted", "AbortError"));
+    vi.stubGlobal("fetch", mockFetch);
 
     const { rateLimitCheck } = await import("./rate-limit");
 
@@ -120,7 +167,7 @@ describe("Rate limiting - atomic operations", () => {
   });
 });
 
-describe("Budget reservation - $5 daily ceiling", () => {
+describe("Budget reservation - $5 daily ceiling (legacy function)", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
@@ -133,32 +180,36 @@ describe("Budget reservation - $5 daily ceiling", () => {
     delete process.env.SUPABASE_URL;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     delete process.env.RATE_LIMIT_SECRET;
+    vi.restoreAllMocks();
   });
 
   it("reserves budget within daily ceiling", async () => {
-    const mockRpc = vi.fn().mockResolvedValueOnce({ data: { reserved: true, spent: 0.1 }, error: null });
-
-    vi.doMock("@supabase/supabase-js", () => ({
-      createClient: () => ({ rpc: mockRpc }),
-    }));
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ reserved: true, spent: 0.1 }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
 
     const { reserveBudget } = await import("./rate-limit");
 
     const result = await reserveBudget(0.10);
     expect(result).toBe(true);
-    expect(mockRpc).toHaveBeenCalledWith("budget_reserve", {
-      p_day_key: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-      p_amount: 0.10,
-      p_daily_limit: 5.00,
-    });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const callArgs = mockFetch.mock.calls[0];
+    if (!callArgs) throw new Error("Expected fetch to be called");
+    expect(callArgs[0]).toBe("https://test.supabase.co/rest/v1/rpc/budget_reserve");
+    const body = JSON.parse(callArgs[1].body as string);
+    expect(body.p_amount).toBe(0.10);
+    expect(body.p_daily_limit).toBe(5.00);
+    expect(body.p_day_key).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it("rejects reservation exceeding daily ceiling", async () => {
-    const mockRpc = vi.fn().mockResolvedValueOnce({ data: { reserved: false, spent: 4.95 }, error: null });
-
-    vi.doMock("@supabase/supabase-js", () => ({
-      createClient: () => ({ rpc: mockRpc }),
-    }));
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ reserved: false, spent: 4.95 }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
 
     const { reserveBudget } = await import("./rate-limit");
 
@@ -167,9 +218,7 @@ describe("Budget reservation - $5 daily ceiling", () => {
   });
 
   it("rejects invalid reservation amounts", async () => {
-    vi.doMock("@supabase/supabase-js", () => ({
-      createClient: () => ({ rpc: vi.fn() }),
-    }));
+    vi.stubGlobal("fetch", vi.fn());
 
     const { reserveBudget } = await import("./rate-limit");
 
@@ -181,11 +230,12 @@ describe("Budget reservation - $5 daily ceiling", () => {
   });
 
   it("fails closed on Supabase error", async () => {
-    const mockRpc = vi.fn().mockResolvedValueOnce({ data: null, error: { message: "DB error" } });
-
-    vi.doMock("@supabase/supabase-js", () => ({
-      createClient: () => ({ rpc: mockRpc }),
-    }));
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      text: async () => "DB error",
+    });
+    vi.stubGlobal("fetch", mockFetch);
 
     const { reserveBudget } = await import("./rate-limit");
 
@@ -207,18 +257,16 @@ describe("Rate limit status", () => {
     delete process.env.SUPABASE_URL;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     delete process.env.RATE_LIMIT_SECRET;
+    vi.restoreAllMocks();
   });
 
   it("returns all status metrics", async () => {
-    const mockRpc = vi.fn()
-      .mockResolvedValueOnce({ data: { used: 2, limit: 5, remaining: 3 }, error: null })
-      .mockResolvedValueOnce({ data: { used: 1, limit: 5, remaining: 4 }, error: null })
-      .mockResolvedValueOnce({ data: { used: 10, limit: 40, remaining: 30 }, error: null })
-      .mockResolvedValueOnce({ data: { spent: 1.50 }, error: null });
-
-    vi.doMock("@supabase/supabase-js", () => ({
-      createClient: () => ({ rpc: mockRpc }),
-    }));
+    const mockFetch = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ used: 2, limit: 5, remaining: 3 }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ used: 1, limit: 5, remaining: 4 }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ used: 10, limit: 40, remaining: 30 }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ spent: 1.50 }) });
+    vi.stubGlobal("fetch", mockFetch);
 
     const { getRateLimitStatus } = await import("./rate-limit");
 
@@ -228,6 +276,7 @@ describe("Rate limit status", () => {
     expect(result.globalMinute).toEqual({ used: 1, limit: 5, remaining: 4 });
     expect(result.globalDay).toEqual({ used: 10, limit: 40, remaining: 30 });
     expect(result.budget).toEqual({ spent: 1.50, limit: 5.00, remaining: 3.50 });
+    expect(mockFetch).toHaveBeenCalledTimes(4);
   });
 
   it("throws on missing Supabase", async () => {
@@ -237,7 +286,7 @@ describe("Rate limit status", () => {
 
     const { getRateLimitStatus } = await import("./rate-limit");
 
-    await expect(getRateLimitStatus("a".repeat(16))).rejects.toThrow("Rate limit storage unavailable");
+    await expect(getRateLimitStatus("a".repeat(16))).rejects.toThrow("Failed to get rate limit status");
   });
 });
 
@@ -247,10 +296,6 @@ describe("isRateLimitStorageAvailable", () => {
     process.env.SUPABASE_URL = "https://test.supabase.co";
     process.env.SUPABASE_SERVICE_ROLE_KEY = "test-key";
 
-    vi.doMock("@supabase/supabase-js", () => ({
-      createClient: () => ({ rpc: vi.fn() }),
-    }));
-
     const { isRateLimitStorageAvailable } = await import("./rate-limit");
     expect(isRateLimitStorageAvailable()).toBe(true);
   });
@@ -259,10 +304,6 @@ describe("isRateLimitStorageAvailable", () => {
     vi.resetModules();
     delete process.env.SUPABASE_URL;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    vi.doMock("@supabase/supabase-js", () => ({
-      createClient: () => ({ rpc: vi.fn() }),
-    }));
 
     const { isRateLimitStorageAvailable } = await import("./rate-limit");
     expect(isRateLimitStorageAvailable()).toBe(false);

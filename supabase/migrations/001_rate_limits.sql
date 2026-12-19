@@ -1,5 +1,5 @@
 -- Rate limiting tables and functions
--- Version: 3
+-- Version: 4
 -- Description: Atomic rate limiting with token budget for AI workload extraction
 -- Requires: pgcrypto extension
 
@@ -58,31 +58,10 @@ CREATE POLICY "Service role full access" ON budget_daily
     FOR ALL USING (auth.role() = 'service_role');
 
 -- Deny all other access (no policies for anon/authenticated = deny)
-REVOKE ALL ON rate_limit_ip_hour FROM anon, authenticated;
-REVOKE ALL ON rate_limit_global_minute FROM anon, authenticated;
-REVOKE ALL ON rate_limit_global_day FROM anon, authenticated;
-REVOKE ALL ON budget_daily FROM anon, authenticated;
-
--- Explicitly grant execute on RPC functions to service_role only
-GRANT EXECUTE ON FUNCTION rate_limit_check_and_increment_ip_hour TO service_role;
-GRANT EXECUTE ON FUNCTION rate_limit_check_and_increment_global_minute TO service_role;
-GRANT EXECUTE ON FUNCTION rate_limit_check_and_increment_global_day TO service_role;
-GRANT EXECUTE ON FUNCTION budget_reserve TO service_role;
-GRANT EXECUTE ON FUNCTION budget_status TO service_role;
-GRANT EXECUTE ON FUNCTION rate_limit_status_ip_hour TO service_role;
-GRANT EXECUTE ON FUNCTION rate_limit_status_global_minute TO service_role;
-GRANT EXECUTE ON FUNCTION rate_limit_status_global_day TO service_role;
-GRANT EXECUTE ON FUNCTION rate_limit_cleanup_old_windows TO service_role;
-
-REVOKE EXECUTE ON FUNCTION rate_limit_check_and_increment_ip_hour FROM anon, authenticated;
-REVOKE EXECUTE ON FUNCTION rate_limit_check_and_increment_global_minute FROM anon, authenticated;
-REVOKE EXECUTE ON FUNCTION rate_limit_check_and_increment_global_day FROM anon, authenticated;
-REVOKE EXECUTE ON FUNCTION budget_reserve FROM anon, authenticated;
-REVOKE EXECUTE ON FUNCTION budget_status FROM anon, authenticated;
-REVOKE EXECUTE ON FUNCTION rate_limit_status_ip_hour FROM anon, authenticated;
-REVOKE EXECUTE ON FUNCTION rate_limit_status_global_minute FROM anon, authenticated;
-REVOKE EXECUTE ON FUNCTION rate_limit_status_global_day FROM anon, authenticated;
-REVOKE EXECUTE ON FUNCTION rate_limit_cleanup_old_windows FROM anon, authenticated;
+REVOKE ALL ON rate_limit_ip_hour FROM anon, authenticated, PUBLIC;
+REVOKE ALL ON rate_limit_global_minute FROM anon, authenticated, PUBLIC;
+REVOKE ALL ON rate_limit_global_day FROM anon, authenticated, PUBLIC;
+REVOKE ALL ON budget_daily FROM anon, authenticated, PUBLIC;
 
 -- ============================================================
 -- Atomic RPC functions for rate limiting
@@ -460,3 +439,28 @@ BEGIN
     WHERE day < CURRENT_DATE - INTERVAL '30 days';
 END;
 $$;
+
+-- ============================================================
+-- GRANT/REVOKE - Must come AFTER function definitions
+-- ============================================================
+
+-- Explicitly grant execute on RPC functions to service_role only
+GRANT EXECUTE ON FUNCTION rate_limit_check_and_increment_ip_hour TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_check_and_increment_global_minute TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_check_and_increment_global_day TO service_role;
+GRANT EXECUTE ON FUNCTION budget_reserve TO service_role;
+GRANT EXECUTE ON FUNCTION budget_status TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_status_ip_hour TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_status_global_minute TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_status_global_day TO service_role;
+GRANT EXECUTE ON FUNCTION rate_limit_cleanup_old_windows TO service_role;
+
+REVOKE EXECUTE ON FUNCTION rate_limit_check_and_increment_ip_hour FROM anon, authenticated, PUBLIC;
+REVOKE EXECUTE ON FUNCTION rate_limit_check_and_increment_global_minute FROM anon, authenticated, PUBLIC;
+REVOKE EXECUTE ON FUNCTION rate_limit_check_and_increment_global_day FROM anon, authenticated, PUBLIC;
+REVOKE EXECUTE ON FUNCTION budget_reserve FROM anon, authenticated, PUBLIC;
+REVOKE EXECUTE ON FUNCTION budget_status FROM anon, authenticated, PUBLIC;
+REVOKE EXECUTE ON FUNCTION rate_limit_status_ip_hour FROM anon, authenticated, PUBLIC;
+REVOKE EXECUTE ON FUNCTION rate_limit_status_global_minute FROM anon, authenticated, PUBLIC;
+REVOKE EXECUTE ON FUNCTION rate_limit_status_global_day FROM anon, authenticated, PUBLIC;
+REVOKE EXECUTE ON FUNCTION rate_limit_cleanup_old_windows FROM anon, authenticated, PUBLIC;
