@@ -86,23 +86,67 @@ export function LineCard({ index, la }: { index: number; la: LineAnalysis }) {
           <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-faint">
             Top eligible model options
           </p>
-          <ol className="flex flex-col gap-1">
-            {la.topOptions.map((c, i) => (
-              <li
-                key={c.model.modelId}
-                className="flex flex-wrap items-baseline gap-x-3 rounded-md border border-line bg-paper px-3 py-2 text-[13px]"
-              >
-                <span className="font-mono text-[12px] text-ink-faint">{i + 1}</span>
-                <span className="font-medium">{c.model.displayName}</span>
-                <Badge tone="neutral">{c.model.tier}</Badge>
-                <span className="ml-auto font-mono tabular-nums text-ink-soft">
-                  {c.standardMonthly !== null
-                    ? `${fmtUsd(c.standardMonthly)} / mo at this volume`
-                    : "price not published"}
-                </span>
-              </li>
-            ))}
+          <ol className="flex flex-col gap-1.5">
+            {la.topOptions.map((c, i) => {
+              const isCurrent = c.model.modelId === line.model;
+              const delta =
+                c.standardMonthly !== null && la.baselineMonthly !== null
+                  ? la.baselineMonthly - c.standardMonthly
+                  : null;
+              const tradeoffs: string[] = [];
+              if (isCurrent) {
+                tradeoffs.push("Current model — zero migration effort.");
+              } else {
+                tradeoffs.push(
+                  `Requires prompt/output evaluation before switching (${c.model.tier} tier).`,
+                );
+              }
+              if (c.model.availability === "preview") {
+                tradeoffs.push("Preview model — pricing/stability may change.");
+              }
+              if (c.model.batch) {
+                tradeoffs.push("Batch pricing published.");
+              } else {
+                tradeoffs.push("No published batch discount.");
+              }
+              if (c.model.cache) {
+                tradeoffs.push("Prompt caching published.");
+              } else {
+                tradeoffs.push("No published prompt-cache rate.");
+              }
+              return (
+                <li
+                  key={c.model.modelId}
+                  className="flex flex-col gap-1 rounded-md border border-line bg-paper px-3 py-2 text-[13px]"
+                >
+                  <div className="flex flex-wrap items-baseline gap-x-3">
+                    <span className="font-mono text-[12px] text-ink-faint">{i + 1}</span>
+                    <span className="font-medium">{c.model.displayName}</span>
+                    <Badge tone="neutral">{c.model.tier}</Badge>
+                    <span className="ml-auto font-mono tabular-nums text-ink-soft">
+                      {c.standardMonthly !== null
+                        ? `${fmtUsd(c.standardMonthly)} / mo`
+                        : "price not published"}
+                      {delta !== null && delta > 0.01 && (
+                        <span className="ml-2 text-teal-deep">(save {fmtUsd(delta)})</span>
+                      )}
+                    </span>
+                  </div>
+                  <p className="text-[12px] leading-snug text-ink-faint">
+                    {tradeoffs.join(" · ")}
+                  </p>
+                </li>
+              );
+            })}
           </ol>
+          {la.topOptions.length < 3 && (
+            <p className="text-[12px] text-ink-faint">
+              Only {la.topOptions.length} compatible{" "}
+              {la.topOptions.length === 1 ? "model meets" : "models meet"} the{" "}
+              {QUALITY_LABELS[line.qualityRequirement].toLowerCase()} floor and published-price requirements for{" "}
+              {TASK_TYPE_LABELS[line.taskType].toLowerCase()}.
+            </p>
+          )}
         </div>
       )}
 

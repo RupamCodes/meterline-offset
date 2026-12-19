@@ -120,13 +120,14 @@ export default function ResultsPage() {
     (acc, la) => {
       if (la.savingsBreakdown) {
         acc.model += la.savingsBreakdown.model;
+        acc.routing += la.savingsBreakdown.routing;
         acc.cache += la.savingsBreakdown.cache;
         acc.batch += la.savingsBreakdown.batch;
         acc.residual += la.savingsBreakdown.residual;
       }
       return acc;
     },
-    { model: 0, cache: 0, batch: 0, residual: 0 },
+    { model: 0, routing: 0, cache: 0, batch: 0, residual: 0 },
   );
 
   // Extend the totals with the aggregated breakdown for the breakdown bar

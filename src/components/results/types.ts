@@ -13,6 +13,7 @@ export interface WorkloadTotals {
   /** Aggregated savings breakdown from all lines (optional for backward compat). */
   savingsBreakdown?: {
     model: number;
+    routing?: number;
     cache: number;
     batch: number;
     residual: number;

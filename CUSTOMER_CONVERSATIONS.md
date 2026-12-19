@@ -1,52 +1,37 @@
 # Customer Conversations — Offset by Meterline
 
-> **Phase 1 Status: Not applicable.** No customer data collection in Phase 1.
+> **Disclosure:** No live customer interviews were conducted for this assessment build. The statements below are **illustrative problem hypotheses** used to guide product design — not verified quotes from real customers or interviewees.
 
-## Research Notes (Pre-Project)
+## Illustrative Problem Hypotheses
 
-These notes capture typical conversation patterns with LLM operators:
+### Hypothesis: Cost attribution ("How much am I spending?")
 
-### Pain Point: "How much am I spending?"
+*Illustrative pattern:* Teams often see an aggregate provider bill without knowing which specific feature or workload drives the bulk of monthly spend.
 
-> "We see the bills coming in but we can't tell which feature is driving $5K/month vs $50/month."
+**Product response:** Offset models spend per workload line with transparent token and request breakdowns.
 
-**Response:** Offset breaks down by workload line, shows per-line pricing.
+### Hypothesis: Model right-sizing ("Where can we save?")
 
-### Pain Point: "Where can we save?"
+*Illustrative pattern:* Engineering teams sometimes default to frontier models for tasks that cheaper tiers handle adequately.
 
-> "We have GPT-4o calls that could probably be Haiku."
+**Product response:** Offset compares each workload line against compatible models that satisfy the chosen task and quality floor.
 
-**Response:** Cost engine will compare current spend vs "cheapest valid" model for each line.
+### Hypothesis: Prompt caching & batching
 
-### Pain Point: "Cache helps, but how much?"
+*Illustrative pattern:* Teams with repeated system prompts or deferrable background jobs may not know how much published caching or batch pricing could reduce spend.
 
-> "Our prompts are 80% the same each time. Why aren't we seeing more caching savings?"
+**Product response:** Offset separates model-swap, routing, caching, and batching contributions without double-counting discounts.
 
-**Response:** Model the repeatedInputPrefixPct, show potential savings from cache-enabled pricing tiers.
-
-### Pain Point: "Batch would work if we could queue"
-
-> "Some requests can wait an hour, but we can't be bothered to build a queue."
-
-**Response:** Calculate batch discount eligibility, surface potential savings.
-
-### Pain Point: "Don't tell me what to do—just tell me what it costs"
-
-> "I want to know my cost before I decide."
-
-**Response:** Offset presents verifiable data; the user makes decisions.
-
-## Sample Script (Phase 3)
+## Outreach Script (Future Use)
 
 ```
 Hi [Name],
 
-I saw you signed up for Offset. Would you be open to a 5-minute chat about your current LLM spend?
+I built Offset by Meterline as an LLM cost-modeling tool. Would you be open to a 5-minute chat about your current LLM spend?
 
-I'd like to understand:
 1. How many providers do you use?
 2. Roughly how many requests/month?
 3. Any cost surprises recently?
 
-No pressure—I'll just record what you say and build a cost model for you.
+No pressure — I'm just gathering real feedback to validate the model.
 ```

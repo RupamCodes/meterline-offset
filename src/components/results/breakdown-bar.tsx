@@ -27,20 +27,22 @@ export function BreakdownBar({ totals }: { totals: WorkloadTotals }) {
   }
 
   // Use the per-line aggregated breakdown if available
-  const breakdown = totals.savingsBreakdown ?? { model: 0, cache: 0, batch: 0, residual: 0 };
+  const breakdown = totals.savingsBreakdown ?? { model: 0, routing: 0, cache: 0, batch: 0, residual: 0 };
   const modelSave = Math.max(0, breakdown.model);
+  const routingSave = Math.max(0, breakdown.routing ?? 0);
   const cacheSave = Math.max(0, breakdown.cache);
   const batchSave = Math.max(0, breakdown.batch);
   const residual = breakdown.residual;
 
   // Verify reconciliation
-  const totalBreakdown = modelSave + cacheSave + batchSave + residual;
+  const totalBreakdown = modelSave + routingSave + cacheSave + batchSave + residual;
   const actualSavings = savings ?? 0;
   const reconciliationGap = actualSavings - totalBreakdown;
 
   const pctOpt = baseline > 0 ? Math.min(100, (optimized / baseline) * 100) : 0;
   const pctSave = Math.max(0, 100 - pctOpt);
   const pctModel = baseline > 0 ? Math.min(100, (modelSave / baseline) * 100) : 0;
+  const pctRouting = baseline > 0 ? Math.min(100, (routingSave / baseline) * 100) : 0;
   const pctCache = baseline > 0 ? Math.min(100, (cacheSave / baseline) * 100) : 0;
   const pctBatch = baseline > 0 ? Math.min(100, (batchSave / baseline) * 100) : 0;
 
@@ -55,12 +57,15 @@ export function BreakdownBar({ totals }: { totals: WorkloadTotals }) {
           optimized,
         )} (${pctOpt.toFixed(0)}%) remains. Provider-price savings: ${fmtUsd(
           savings,
-        )} (${pctSave.toFixed(0)}%) — model swap ${fmtUsd(modelSave)}, caching ${fmtUsd(cacheSave)}, batching ${fmtUsd(batchSave)}.`}
+        )} (${pctSave.toFixed(0)}%) — model swap ${fmtUsd(modelSave)}, routing ${fmtUsd(routingSave)}, caching ${fmtUsd(cacheSave)}, batching ${fmtUsd(batchSave)}.`}
         className="mt-4 flex h-8 w-full overflow-hidden rounded-full border border-line-strong bg-paper"
       >
         <div className="h-full bg-ink" style={{ width: `${pctOpt}%` }} aria-hidden="true" />
         {modelSave > 0 && (
           <div className="h-full bg-teal/80" style={{ width: `${pctModel}%` }} aria-hidden="true" />
+        )}
+        {routingSave > 0 && (
+          <div className="h-full bg-teal-deep/75" style={{ width: `${pctRouting}%` }} aria-hidden="true" />
         )}
         {cacheSave > 0 && (
           <div className="h-full bg-teal" style={{ width: `${pctCache}%` }} aria-hidden="true" />
@@ -85,6 +90,13 @@ export function BreakdownBar({ totals }: { totals: WorkloadTotals }) {
             <span aria-hidden="true" className="h-3 w-3 rounded-sm bg-teal/80" />
             <span className="text-ink-soft">Model swap</span>
             <span className="font-mono tabular-nums text-teal-deep">{fmtUsd(modelSave)}</span>
+          </span>
+        )}
+        {routingSave > 0 && (
+          <span className="flex items-center gap-2">
+            <span aria-hidden="true" className="h-3 w-3 rounded-sm bg-teal-deep/75" />
+            <span className="text-ink-soft">Routing</span>
+            <span className="font-mono tabular-nums text-teal-deep">{fmtUsd(routingSave)}</span>
           </span>
         )}
         {cacheSave > 0 && (
@@ -178,6 +190,12 @@ export function BreakdownBar({ totals }: { totals: WorkloadTotals }) {
             <tr className="border-b border-line/60">
               <td className="py-2 pl-6">└ Model swap</td>
               <td className="py-2 text-right text-teal-deep">{fmtUsd(modelSave)}</td>
+            </tr>
+          )}
+          {routingSave > 0 && (
+            <tr className="border-b border-line/60">
+              <td className="py-2 pl-6">└ Routing</td>
+              <td className="py-2 text-right text-teal-deep">{fmtUsd(routingSave)}</td>
             </tr>
           )}
           {cacheSave > 0 && (

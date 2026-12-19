@@ -206,6 +206,7 @@ export interface LineAnalysis {
    */
   savingsBreakdown: {
     model: number;
+    routing: number;
     cache: number;
     batch: number;
     residual: number;
@@ -334,7 +335,7 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
   // — Telescoping breakdown on the best combo's final model assignment.
   // Path: P0 no-features → P1 +cache → P2 +batch, on that assignment.
   const finalModel = best ? best.model : current ?? undefined;
-  let modelS = 0, cacheS = 0, batchS = 0, residual = 0;
+  let modelS = 0, routingS = 0, cacheS = 0, batchS = 0, residual = 0;
   if (baseline !== null && best && best.cost !== null) {
     const p0 = best.routing
       ? lineCostRouting(current!, best.model, line, { cache: false, batch: false })
@@ -343,11 +344,17 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
       ? lineCostRouting(current!, best.model, line, { cache: best.features.cache, batch: false })
       : lineCostOnModel(best.model, line, { cache: best.features.cache, batch: false });
     const p2 = best.cost;
-    if (p0 !== null) modelS = baseline - p0;
+    if (p0 !== null) {
+      if (best.routing) {
+        routingS = baseline - p0;
+      } else {
+        modelS = baseline - p0;
+      }
+    }
     if (p1 !== null) cacheS = (p0 ?? baseline) - p1;
     batchS = (p1 ?? p0 ?? baseline) - p2;
     const total = baseline - p2;
-    residual = total - (modelS + cacheS + batchS);
+    residual = total - (modelS + routingS + cacheS + batchS);
     if (Math.abs(residual) < 1e-9) residual = 0;
   }
 
@@ -478,7 +485,7 @@ export function analyzeLine(line: WorkloadLine): LineAnalysis {
     optimizedCombo: best ? best.key : null,
     monthlySavings: savings,
     annualSavings: savings !== null ? savings * 12 : null,
-    savingsBreakdown: { model: modelS, cache: cacheS, batch: batchS, residual },
+    savingsBreakdown: { model: modelS, routing: routingS, cache: cacheS, batch: batchS, residual },
     meterline: {
       meterlineOptimizedMonthly:
         optimized !== null
