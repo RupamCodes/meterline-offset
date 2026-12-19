@@ -4,15 +4,15 @@
 
 | File | Tests | Status |
 | --- | --- | --- |
-| `src/domain/workload/schema.test.ts` | 17 | ✓ passed |
-| `src/domain/pricing/catalog.test.ts` | 10 | ✓ passed |
-| `src/domain/workload/persistence.test.ts` | 16 | ✓ passed |
-| `src/domain/workload/drafts.test.ts` | 25 | ✓ passed |
-| `src/domain/cost/engine.test.ts` | 35 | ✓ passed |
+| `src/domain/workload/schema.test.ts` | 23 | ✓ passed |
+| `src/domain/pricing/catalog.test.ts` | 13 | ✓ passed |
+| `src/domain/workload/persistence.test.ts` | 19 | ✓ passed |
+| `src/domain/workload/drafts.test.ts` | 16 | ✓ passed |
+| `src/domain/cost/engine.test.ts` | 32 | ✓ passed |
 | `src/lib/ai/validation.test.ts` | 13 | ✓ passed |
-| `src/lib/rate-limit.test.ts` | 14 | ✓ passed |
-| `src/domain/cost/engine.defects.test.ts` | 5 | ✓ passed |
-| `src/domain/cost/engine.edge.test.ts` | 6 | ✓ passed |
+| `src/lib/rate-limit.test.ts` | 16 | ✓ passed |
+| `src/domain/cost/engine.defects.test.ts` | 3 | ✓ passed |
+| `src/domain/cost/engine.edge.test.ts` | 5 | ✓ passed |
 | `src/app/api/routes.regression.test.ts` | 13 | ✓ passed |
 | `src/app/api/phase4b.regression.test.ts` | 10 | ✓ passed |
 

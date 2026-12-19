@@ -1,81 +1,82 @@
 # Offset by Meterline
 
-**Find the waste in your LLM bill.**
-
-Offset is a cost-intelligence tool for LLM workloads. Describe your requests manually or in plain English, price them against a verified multi-provider catalog, and see where spend can move through model replacement, routing, caching, and batching.
+Offset is a free LLM cost-intelligence web app built for engineering leads and founders whose API bills keep growing. Describe your workloads manually or in plain English, price them against a verified multi-provider catalog, and see exactly where spend can drop through model right-sizing, routing, prompt caching, and batching — with no signup required to view or share results.
 
 > **Disclosure:** Meterline is a fictional product created for the Credex Round 1 internship assessment. Any 20% committed-capacity discount shown in the app is strictly hypothetical.
 
-## Current Status (Phase 4D — Complete)
-
-- **Manual workload editor** with live validation and corruption-safe `localStorage` drafts.
-- **Plain-English AI intake** (`POST /api/intake`) powered by Groq `openai/gpt-oss-20b` with strict Zod validation, per-field provenance (`explicit` / `inferred` / `unknown`), and full manual confirmation before analysis.
-- **Deterministic cost engine** across 7 provider groups (prices verified against official pages on 2026-12-18; unknown prices returned explicitly as `null`).
-- **Results & conversion experience** (`/results`) with summary tiles, savings breakdown bar, per-workload recommendations, exact CTA thresholds (`> $1,000/mo`, `< $50/mo`, `$50–$1,000/mo`), and accessible optional lead capture.
-- **Immutable shareable reports** (`/report/[id]`) with server-side recalculation, unguessable UUIDs, dynamic Open Graph image (`opengraph-image.tsx`), and Twitter/X summary card metadata. No signup or email is required to view results or create a shareable link.
-- **Private lead capture & transactional email** (`POST /api/leads`) with Supabase `service_role`-only storage, independent rate-limit buckets, rolling 24-hour advisory-locked deduplication, and Resend free-tier integration (`updates.rupam.dev` verified; `EMAIL_FROM=Offset <noreply@updates.rupam.dev>`).
-
-## Live Deployment
+## Live Deployment & Demo
 
 - **Production URL:** <https://meterline-offset.vercel.app>
 - **GitHub Repository:** <https://github.com/RupamCodes/meterline-offset>
-- **GitHub Actions CI:** Passing (commit `15dadcc`)
-- **Vercel Project:** `rupams-projects-57496701/meterline-offset`
+- **GitHub Actions CI:** `.github/workflows/ci.yml` (runs `pnpm lint`, `pnpm typecheck`, `pnpm test` on every push to `main`)
+- **Demo Video:** _Pending recording — script and workflow ready in [`docs/DEMO_VIDEO_SCRIPT.md`](docs/DEMO_VIDEO_SCRIPT.md)_
+- **Full Evidence Index:** [`docs/EVIDENCE.md`](docs/EVIDENCE.md) · **Submission Checklist:** [`docs/SUBMISSION_CHECKLIST.md`](docs/SUBMISSION_CHECKLIST.md)
 
-## Verified Quality Gates (2026-12-19)
+## Screenshots
 
-| Check | Result |
-| --- | --- |
-| Unit Tests | 163/163 passing |
-| TypeScript (strict) | ✅ Pass |
-| ESLint | ✅ Pass (9 warnings, 0 errors) |
-| Next.js Production Build | ✅ Pass |
-| Lighthouse (Desktop) | Perf 100 · A11y 93 · BP 100 · SEO 90 |
-| Lighthouse (Mobile) | Perf 100 · A11y 93 · BP 100 · SEO 90 |
-| Lead Capture + Deduplication | ✅ Verified |
-| Report Creation + Public Sharing | ✅ Verified |
-| Dynamic OG Image | ✅ Verified |
-| Resend Domain (`updates.rupam.dev`) | ⚠️ DNS verified (SPF/MX/DKIM); `EMAIL_FROM` uses `updates.rupam.dev` (not `onboarding@resend.dev`). Non-owner delivery & live Vercel env pending manual check. |
-| Groq Key & Secret Scan | ⚠️ No secrets in git history/tracked files; local key responds HTTP 200. Rotation/revocation & Vercel sync require manual dashboard/CLI access. |
+| Landing Page (Desktop) | Workload Editor (Desktop) | Results & Breakdown (Desktop) |
+| --- | --- | --- |
+| ![Landing page desktop](docs/screenshots/landing-desktop-2b.png) | ![Workload editor desktop](docs/screenshots/workload-desktop-2b.png) | ![Results page desktop](docs/screenshots/results-desktop-2b.png) |
 
-## Data Handling & Privacy
+Mobile views (`landing-mobile-2b.png`, `workload-mobile-2b.png`, `results-mobile-2b.png`) and earlier Phase 1 captures live in [`docs/screenshots/`](docs/screenshots/).
 
-- **Browser drafts:** In-progress workload drafts are stored locally in `localStorage`.
-- **AI processing:** Only when you explicitly use plain-English extraction is your description sent to `POST /api/intake` (Groq API).
-- **Public reports:** Only when you click **Create shareable link** (or request an emailed report) is a validated, server-recalculated snapshot persisted in Supabase under an unguessable UUID. Public reports and social previews **never** include email, company, role, or raw intake text.
-- **Private leads:** Optional contact submissions (`email`, `company`, `role`, `monthlySpendBand`) are stored privately in Supabase behind Row Level Security (`service_role` only).
-- **Transactional email:** Sent via Resend when configured, capped at 50 emails/day globally and 3/hour per IP.
+## Decisions (5 Key Trade-Offs)
 
-## Development
+1. **Deterministic math over LLM recommendations.** The LLM is used strictly for turning plain-English descriptions into validated structured workloads (`POST /api/intake`). Pricing, quality filtering, lever interaction, and reconciliation are 100% deterministic TypeScript so engineers can audit every cent and nothing is ever double-counted.
+2. **Full scenario enumeration instead of greedy heuristics.** Rather than picking the cheapest model first and tacking on caching or batching afterward, `analyzeLine()` enumerates all valid stay/swap/routing + cache/batch combinations across compatible candidates and picks the true minimum. This adds minimal CPU time at workload scale and prevents suboptimal recommendations (such as missing batch-only cheaper tiers).
+3. **Zero signup wall before value.** Drafts persist locally in versioned `localStorage`, and shareable public `/report/[id]` links can be generated without an email address. Lead capture is strictly optional and appears only after the user sees their results, maximizing trust and shareability.
+4. **Rolling 24-hour advisory locks over UTC calendar-day unique indexes.** Early lead deduplication used a Postgres UTC day index, which allowed duplicate emails across UTC midnight (e.g., 23:55 → 00:05). Moving to `pg_advisory_xact_lock` inside `lead_create_v2` guarantees concurrency-safe rolling 24-hour deduplication without race conditions.
+5. **Fail-closed atomic Supabase RPCs + send-only Resend key.** All rate limits, daily spend caps ($5/day), and email quotas (50/day global, 3/hr per IP) run inside Postgres transactions behind `service_role`-only RLS. Any database error returns HTTP `503` (not `429`), and the Resend API key is scoped to send-only (least privilege).
+
+## Quick Start
+
+### Install & Run Locally
 
 ```bash
 pnpm install
-cp .env.example .env.local  # fill in Supabase, Groq, RATE_LIMIT_SECRET, and optional Resend keys
+cp .env.example .env.local  # populate Supabase, Groq, RATE_LIMIT_SECRET, and optional Resend vars
 pnpm dev
 ```
 
 App runs at <http://localhost:3000>.
 
+### Environment Variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `SUPABASE_URL` | For AI intake, reports & leads | Linked Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | For AI intake, reports & leads | Server-only key for RLS-protected RPCs |
+| `RATE_LIMIT_SECRET` | For AI intake, reports & leads | Min 32-char HMAC secret for hashing client IPs |
+| `GROQ_API_KEY` | For AI intake | Server-only key for `openai/gpt-oss-20b` extraction |
+| `RESEND_API_KEY` | Optional | Send-only Resend key for transactional report emails |
+| `EMAIL_FROM` | Optional | Verified custom sender (e.g., `Offset <noreply@updates.rupam.dev>`) |
+| `APP_URL` | Optional | Public origin used in report links inside emails |
+
+### Deploy
+
+Push to `main` (connected to Vercel project `rupams-projects-57496701/meterline-offset`), apply SQL migrations in `supabase/migrations/` to your Supabase project, and configure the environment variables above in **Vercel → Settings → Environment Variables (Production)**.
+
+## Verified Quality Gates (2026-12-19)
+
+| Check | Result |
+| --- | --- |
+| Unit & Regression Tests | 163/163 passing across 11 files (`pnpm test`) |
+| TypeScript (strict) | Pass (`pnpm typecheck`) |
+| ESLint | Pass — 0 errors, 9 pre-existing warnings (`pnpm lint`) |
+| Next.js Production Build | Pass (`pnpm build`) |
+| Lighthouse (Desktop, Phase 4D) | Perf 100 · A11y 93 · BP 100 · SEO 90 |
+| Lighthouse (Mobile, Phase 4D) | Perf 100 · A11y 93 · BP 100 · SEO 90 |
+| Lead Capture + Deduplication | Verified (201 + 409 on duplicate) |
+| Report Creation + Dynamic OG | Verified (`1200×630` PNG, zero PII) |
+| Resend Domain (`updates.rupam.dev`) | DNS verified (SPF/MX/DKIM); `EMAIL_FROM` uses `updates.rupam.dev` (not `onboarding@resend.dev`). Non-owner delivery & live Vercel env pending manual check. |
+| Groq Key & Secret Scan | No secrets in git history/tracked files; local key responds HTTP 200. Rotation/revocation & Vercel sync require manual dashboard/CLI access. |
+
 ## Scripts
 
 | Script | Purpose |
 | --- | --- |
-| `dev` | Start Turbopack dev server |
-| `build` | Production build |
-| `typecheck` | TypeScript strict mode check |
-| `lint` | ESLint (React + TypeScript rules) |
-| `test` | Vitest unit and regression tests (163 tests across 11 files) |
-
-## Pricing Sources
-
-All model prices were verified against official provider pricing pages on **2026-12-18**:
-
-| Provider | Pricing URL |
-| --- | --- |
-| OpenAI | <https://developers.openai.com/api/docs/pricing> |
-| Anthropic | <https://platform.claude.com/docs/en/about-claude/pricing> |
-| Google | <https://aistudio.google.com/docs/pricing> |
-| Mistral AI | <https://docs.mistral.ai/inference/pricing> |
-| DeepSeek | <https://api-docs.deepseek.com/quick_start/pricing/> |
-| Groq | <https://console.groq.com/docs/models> |
-| Together AI | <https://docs.together.ai/docs/serverless/models> |
+| `pnpm dev` | Start Turbopack dev server |
+| `pnpm build` | Production build |
+| `pnpm typecheck` | TypeScript strict mode check |
+| `pnpm lint` | ESLint (React + TypeScript rules) |
+| `pnpm test` | Vitest unit and regression tests (163 tests across 11 files) |

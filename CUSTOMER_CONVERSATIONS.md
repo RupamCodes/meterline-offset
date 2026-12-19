@@ -1,37 +1,51 @@
 # Customer Conversations — Offset by Meterline
 
-> **Disclosure:** No live customer interviews were conducted for this assessment build. The statements below are **illustrative problem hypotheses** used to guide product design — not verified quotes from real customers or interviewees.
+> **Honest Status Disclosure (2026-12-19):** **0 of 3 required live customer interviews have been completed.** No real interviews, transcripts, or verified customer quotes are available yet in this workspace. In accordance with Credex Round 1 ground rules (*"These conversations must be real. Invented interviews are easy to spot and are an instant rejection."*), no quotes or findings have been fabricated below.
 
-## Illustrative Problem Hypotheses
+## Ready-to-Complete Template (150–300 words per real conversation)
 
-### Hypothesis: Cost attribution ("How much am I spending?")
+Replace each slot below **only** after conducting a real 10–15 minute conversation with a developer, founder, or engineering lead who pays for LLM APIs.
 
-*Illustrative pattern:* Teams often see an aggregate provider bill without knowing which specific feature or workload drives the bulk of monthly spend.
+### Conversation 1 — [Name or Initials]
+- **Role & company stage:** [e.g., Technical Co-Founder, pre-seed SaaS]
+- **Approx. monthly LLM spend:** [e.g., ~$X/month across OpenAI / Anthropic]
+- **Direct quotes (3+ verbatim):**
+  - *"[Quote 1]"*
+  - *"[Quote 2]"*
+  - *"[Quote 3]"*
+- **Most surprising thing they said:** [1–2 sentences]
+- **What it changed in the product:** [1–2 sentences tying to a real change or backlog item]
 
-**Product response:** Offset models spend per workload line with transparent token and request breakdowns.
+### Conversation 2 — [Name or Initials]
+- **Role & company stage:** [e.g., Engineering Lead, Series A B2B app]
+- **Approx. monthly LLM spend:** [e.g., ~$X/month]
+- **Direct quotes (3+ verbatim):**
+  - *"[Quote 1]"*
+  - *"[Quote 2]"*
+  - *"[Quote 3]"*
+- **Most surprising thing they said:** [1–2 sentences]
+- **What it changed in the product:** [1–2 sentences]
 
-### Hypothesis: Model right-sizing ("Where can we save?")
+### Conversation 3 — [Name or Initials]
+- **Role & company stage:** [e.g., Indie developer / ML engineer]
+- **Approx. monthly LLM spend:** [e.g., ~$X/month]
+- **Direct quotes (3+ verbatim):**
+  - *"[Quote 1]"*
+  - *"[Quote 2]"*
+  - *"[Quote 3]"*
+- **Most surprising thing they said:** [1–2 sentences]
+- **What it changed in the product:** [1–2 sentences]
 
-*Illustrative pattern:* Engineering teams sometimes default to frontier models for tasks that cheaper tiers handle adequately.
+## Real Outreach Script
 
-**Product response:** Offset compares each workload line against compatible models that satisfy the chosen task and quality floor.
-
-### Hypothesis: Prompt caching & batching
-
-*Illustrative pattern:* Teams with repeated system prompts or deferrable background jobs may not know how much published caching or batch pricing could reduce spend.
-
-**Product response:** Offset separates model-swap, routing, caching, and batching contributions without double-counting discounts.
-
-## Outreach Script (Future Use)
-
-```
+```text
 Hi [Name],
 
-I built Offset by Meterline as an LLM cost-modeling tool. Would you be open to a 5-minute chat about your current LLM spend?
+I built Offset by Meterline — a free LLM cost-modeling tool for an internship assessment. Would you have 10 minutes to share how you track and optimize your LLM API bill?
 
-1. How many providers do you use?
-2. Roughly how many requests/month?
-3. Any cost surprises recently?
+1. Which providers/models are you running in production right now?
+2. Roughly what's your monthly spend, and which endpoint drives most of it?
+3. Have you tried prompt caching, batch pricing, or routing yet — and what blocked you?
 
-No pressure — I'm just gathering real feedback to validate the model.
+Happy to share your results breakdown afterward. No sales pitch.
 ```

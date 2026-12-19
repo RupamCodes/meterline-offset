@@ -1,44 +1,44 @@
 # Landing Copy — Offset by Meterline
 
-## Headline
+## Hero Headline (6 words)
 
-> Find the waste in your **LLM bill**.
+Find the waste in your LLM bill.
 
-## Subheadline
+## Subheadline (22 words)
 
-Offset turns your LLM workload into a cost model: describe your requests manually or in plain English, price them against a verified multi-provider catalog, and see where spend can move.
+Describe your LLM workloads in plain English or manually, price them against verified catalogs, and uncover real savings without guessing or signing up.
 
 ## Primary CTA
 
-### [Analyze my workload](/workload)
+**Analyze my workload** → `/workload`
 
-Opens the workload editor. Viewing results and creating a shareable report require no signup or email.
+Opens the workload editor directly. Viewing results and creating a shareable public report require no signup or email.
 
-## Feature bullets
+## Secondary CTA (High-Savings Tier)
 
-**No lock-in**  
-Enter your provider and model freely. Works with OpenAI, Anthropic, Google, Mistral, DeepSeek, Groq, and Together.
+**Talk to Meterline about committed capacity** *(shown only when estimated savings exceed $1,000/month; hypothetical 20% discount clearly labeled).*
 
-**Verified prices**  
-Every rate was checked against the provider's published pricing page on 2026-12-17. Unknown prices are never guessed.
+## Social Proof Block *(Mocked — placeholder copy for assessment demo)*
 
-**Transparent data handling**  
-Drafts stay in `localStorage`. Plain-English intake sends only your submitted description to Groq. Shareable reports store only the validated workload snapshot — never your email, company, or raw intake text.
+> **Note:** The testimonials below are **mocked** placeholders illustrating intended Product Hunt launch layout, not real customer quotes.
 
-**Live validation**  
-Instant feedback when provider/model combos are invalid or prices are missing.
+- *"Mocked quote — 'Seeing caching and routing separated from model downgrades let us cut our support-bot spend in one sprint.'"* — Engineering Lead, Series A SaaS *(mocked)*
+- *"Mocked quote — 'Finally a cost calculator that links every price to the official docs instead of making numbers up.'"* — Technical Co-Founder, DevTools startup *(mocked)*
+- *"Mocked quote — 'Shared the public report link straight into our budget Slack thread with zero signup friction.'"* — VP Engineering, B2B AI platform *(mocked)*
 
-## FAQ
+## FAQ (5 Questions)
 
-**Q: Is my workload data saved?**  
-A: Drafts are saved in your browser's `localStorage`. Shareable reports are saved in Supabase only when you explicitly create a link or request a report email.
+**1. Is my data stored?**  
+In-progress drafts stay in your browser's `localStorage`. When you explicitly use plain-English extraction, only your submitted workload description is sent to the server (`POST /api/intake` via Groq) and is not persisted. Public shareable reports (`POST /api/reports`) store only the validated, server-recalculated workload snapshot under an unguessable UUID — never your email, company name, or raw intake text. Contact emails entered on the optional lead form are stored privately behind Supabase Row Level Security (`service_role` only).
 
-**Q: Is Meterline a real company?**  
-A: No. Meterline is a fictional product created for the Credex Round 1 assessment. Any 20% committed-capacity discount shown is strictly hypothetical.
+**2. How accurate is this?**  
+Every model price in Offset traces to an official provider pricing page verified on **2026-12-18** (see `PRICING_SOURCES.md`). Cost calculations and lever interactions (model swap, routing, prompt caching, batching) are strictly deterministic code — no LLM ever does the math. Actual invoices can still vary depending on real prompt-prefix hit rates, tokenizers, peak/off-peak traffic mix, and provider pricing updates after that verification date.
 
-**Q: Can I share reports without signing up?**  
-A: Yes. On the results page, click **Create shareable link** to get an immutable public report URL with dynamic social preview metadata.
+**3. Do I need to create an account or enter my email?**  
+No. You can model workloads, inspect recommendations, compare top model options, and create a shareable public `/report/[id]` link without signing up or giving an email address.
 
-## Footer attribution
+**4. Is Meterline a real company?**  
+No. Meterline is a fictional product created for the Credex Round 1 internship assessment. Any 20% committed-capacity discount shown in the app is strictly hypothetical and labeled separately from published-price optimizations.
 
-Offset by Meterline — Credex Round 1 assessment build. All prices verified 2026-12-17.
+**5. What happens if the AI intake fails or gets a number wrong?**  
+Extracted fields are validated against a strict Zod schema and shown with provenance labels (`explicit`, `inferred`, or `unknown`) for your manual review before any cost is calculated. If the AI request fails, times out, or hits the rate/spend limit, Offset falls back cleanly to the manual workload editor.
