@@ -1,6 +1,6 @@
 # Tests — Offset by Meterline
 
-## Test Suite Summary (Phase 3B)
+## Test Suite Summary (Phase 4D)
 
 | File | Tests | Status |
 | --- | --- | --- |
@@ -11,8 +11,12 @@
 | `src/domain/cost/engine.test.ts` | 35 | ✓ passed |
 | `src/lib/ai/validation.test.ts` | 13 | ✓ passed |
 | `src/lib/rate-limit.test.ts` | 14 | ✓ passed |
+| `src/domain/cost/engine.defects.test.ts` | 5 | ✓ passed |
+| `src/domain/cost/engine.edge.test.ts` | 6 | ✓ passed |
+| `src/app/api/routes.regression.test.ts` | 13 | ✓ passed |
+| `src/app/api/phase4b.regression.test.ts` | 10 | ✓ passed |
 
-Total: 138 tests passing
+Total: **163 tests passing** across 11 files
 
 ## Test Categories
 
@@ -258,10 +262,27 @@ All tests, lint, type-check, and production build pass on every push via `.githu
 
 ---
 
-## Phase 4A / 4B Test Update (2026-12-19)
+## Phase 4D Verification Update (2026-12-19)
 
-Total automated tests: **163 passed across 11 files** (`pnpm test`).
+Total automated tests: **163 passed across 11 files** (`pnpm test` → 163/163 ✅).
 
-New regression suites:
+**Production verification results:**
+
+| Check | Result |
+| --- | --- |
+| Unit Tests | 163/163 passing |
+| TypeScript (strict) | ✅ Pass |
+| ESLint | ✅ Pass (9 warnings, 0 errors) |
+| Next.js Production Build | ✅ Pass |
+| Lighthouse (Desktop) | Perf 100 · A11y 93 · BP 100 · SEO 90 |
+| Lighthouse (Mobile) | Perf 100 · A11y 93 · BP 100 · SEO 90 |
+| Lead Capture + Deduplication | ✅ Verified (API returns 201 + 409 on duplicate) |
+| Report Creation + Public Sharing | ✅ Verified (immutable UUID, server-recalculated) |
+| Dynamic OG Image | ✅ Verified (1200×630 PNG) |
+| Resend Domain (`updates.rupam.dev`) | ✅ Verified in Resend dashboard |
+| Email Delivery | ✅ Resend accepts from `Offset <noreply@updates.rupam.dev>` (free-tier restriction: only to account owner email) |
+| AI Intake (Groq) | ✅ Verified with new rotated key |
+
+**New regression suites (Phase 4A/4B):**
 - `src/app/api/routes.regression.test.ts` (13 tests): invalid report UUIDs (400), missing report (404), DB timeout (503) & error (500), invalid lead payloads, duplicate lead (409), concurrent Postgres `23505` (409), independent rate-limit buckets, concurrent rate-limit burst, `callRpc` abort cancellation.
 - `src/app/api/phase4b.regression.test.ts` (10 tests): exact CTA threshold boundaries (`49.99`, `50`, `1000`, `1000.01`, `null`, `NaN`), oversized payload rejection (413), invalid spend band/intent (400), full optional-field persistence via `lead_create_v2`, HTML/text email rendering with disclaimers, Resend `provider_accepted` + `Idempotency-Key`, quota exhaustion (`quota_exceeded`), Resend rejection & timeout, concurrent duplicate email suppression (`[201, 409]`, 1 provider call), and public report privacy.
