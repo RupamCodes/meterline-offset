@@ -35,7 +35,8 @@ Offset is a cost-intelligence tool for LLM workloads. Describe your requests man
 | Lead Capture + Deduplication | ✅ Verified |
 | Report Creation + Public Sharing | ✅ Verified |
 | Dynamic OG Image | ✅ Verified |
-| Resend Domain (`updates.rupam.dev`) | ✅ Verified |
+| Resend Domain (`updates.rupam.dev`) | ⚠️ DNS verified (SPF/MX/DKIM); `EMAIL_FROM` uses `updates.rupam.dev` (not `onboarding@resend.dev`). Non-owner delivery & live Vercel env pending manual check. |
+| Groq Key & Secret Scan | ⚠️ No secrets in git history/tracked files; local key responds HTTP 200. Rotation/revocation & Vercel sync require manual dashboard/CLI access. |
 
 ## Data Handling & Privacy
 

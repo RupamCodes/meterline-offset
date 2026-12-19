@@ -279,9 +279,11 @@ Total automated tests: **163 passed across 11 files** (`pnpm test` → 163/163 �
 | Lead Capture + Deduplication | ✅ Verified (API returns 201 + 409 on duplicate) |
 | Report Creation + Public Sharing | ✅ Verified (immutable UUID, server-recalculated) |
 | Dynamic OG Image | ✅ Verified (1200×630 PNG) |
-| Resend Domain (`updates.rupam.dev`) | ✅ Verified in Resend dashboard |
-| Email Delivery | ✅ Resend accepts from `Offset <noreply@updates.rupam.dev>` (free-tier restriction: only to account owner email) |
-| AI Intake (Groq) | ✅ Verified with new rotated key |
+| Resend Domain (`updates.rupam.dev`) | ⚠️ DNS verified locally (SPF/MX/DKIM on `send.updates.rupam.dev` & `resend._domainkey.updates.rupam.dev`); `EMAIL_FROM=Offset <noreply@updates.rupam.dev>` in `.env.local` (not `onboarding@resend.dev`). API key is send-only (`GET /domains` → HTTP 401 `restricted_api_key`). `.env.local.production` is missing `RESEND_API_KEY` and `EMAIL_FROM` (live Vercel env unverified; CLI unauthenticated). |
+| Email Delivery (non-owner) | ⏳ Pending — no authorized non-owner recipient provided in final verification, so live non-owner delivery and inbox receipt were not re-tested. |
+| AI Intake (Groq) | ⚠️ Local `.env.local` key responds HTTP 200 on `/openai/v1/models` and `/openai/v1/chat/completions` (`openai/gpt-oss-20b`); key rotation/revocation and Vercel production sync require manual dashboard/CLI access (`console.groq.com` blocked by browser policy; `vercel` CLI unauthenticated). |
+| Production HTTP / Public Report Link | ⏳ Pending external check — `meterline-offset.vercel.app` is blocked by sandbox URL policy for automated probes in this environment. |
+| Tracked Repo Secret Scan | ✅ Pass — no real `gsk_`, `re_`, or JWT secrets in tracked files or git history (`.env.example` contains placeholder only; `.env*` gitignored). |
 
 **New regression suites (Phase 4A/4B):**
 - `src/app/api/routes.regression.test.ts` (13 tests): invalid report UUIDs (400), missing report (404), DB timeout (503) & error (500), invalid lead payloads, duplicate lead (409), concurrent Postgres `23505` (409), independent rate-limit buckets, concurrent rate-limit burst, `callRpc` abort cancellation.
