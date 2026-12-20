@@ -288,3 +288,7 @@ Total automated tests: **163 passed across 11 files** (`pnpm test` → 163/163 �
 **New regression suites (Phase 4A/4B):**
 - `src/app/api/routes.regression.test.ts` (13 tests): invalid report UUIDs (400), missing report (404), DB timeout (503) & error (500), invalid lead payloads, duplicate lead (409), concurrent Postgres `23505` (409), independent rate-limit buckets, concurrent rate-limit burst, `callRpc` abort cancellation.
 - `src/app/api/phase4b.regression.test.ts` (10 tests): exact CTA threshold boundaries (`49.99`, `50`, `1000`, `1000.01`, `null`, `NaN`), oversized payload rejection (413), invalid spend band/intent (400), full optional-field persistence via `lead_create_v2`, HTML/text email rendering with disclaimers, Resend `provider_accepted` + `Idempotency-Key`, quota exhaustion (`quota_exceeded`), Resend rejection & timeout, concurrent duplicate email suppression (`[201, 409]`, 1 provider call), and public report privacy.
+
+### December 20 — simulated validation follow-up
+
+In the isolated validation clone: 168/168 tests across 11 files pass, typecheck passes and ESLint has zero errors (nine pre-existing warnings). Five additions cover canonical display aliases; independent complete-row retention with wrong-provider/invented-ID rejection; all seven independently calculated sample baseline costs; below-minimum Gemini implicit cache; and qualifying Gemini implicit cache cost. The deployed pre-fix intake failure and outstanding verification boundary are documented in `AI_CUSTOMER_VALIDATION.md`.

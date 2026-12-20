@@ -264,11 +264,11 @@ export default function HomePage() {
               account required.
             </p>
           </article>
-          <article className="rounded-xl border-dashed border-line-strong bg-paper p-6">
-            <h3 className="font-display text-lg font-semibold">Next up</h3>
+          <article className="rounded-xl border border-line bg-paper-raised p-6">
+            <h3 className="font-display text-lg font-semibold">AI intake &amp; sharing</h3>
             <p className="mt-2 text-[14px] leading-relaxed text-ink-soft">
-              Plain-English intake and report generation arrive in later phases.
-              Plain-English intake is not available in this build.
+              Describe workloads in plain English for optional AI extraction, review the
+              extracted fields, and create shareable report links after analysis.
             </p>
           </article>
         </div>

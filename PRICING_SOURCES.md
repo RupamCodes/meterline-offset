@@ -56,14 +56,16 @@ the date above. Nothing was inferred, estimated, or extrapolated.
 
 | Model | Input ($/M) | Output ($/M) | Cache read ($/M) | Cache storage ($/Mtok/hr) | Batch in/out ($/M) |
 | --- | --- | --- | --- | --- | --- |
-| Gemini 4 Carbon | 4.0 | 20.0 | 0.20 | 4.5 | 2.0 / 10.0 |
-| Gemini 4 Neon | 3.0 | 15.0 | 0.15 | 4.5 | 1.5 / 7.5 |
-| Gemini 4 Hydrogen | 1.5 | 7.5 | 0.075 | 4.5 | 0.75 / 3.75 |
+| Gemini 4 Carbon | 4.0 | 20.0 | 0.20 | — (implicit only) | 2.0 / 10.0 |
+| Gemini 4 Neon | 3.0 | 15.0 | 0.15 | — (implicit only) | 1.5 / 7.5 |
+| Gemini 4 Hydrogen | 1.5 | 7.5 | 0.075 | — (implicit only) | 0.75 / 3.75 |
 | Gemini 3.1 Flash-Lite | 0.25 | 1.5 | 0.025 | 1.0 | 0.125 / 0.75 |
 | Gemini 3.8 Flash | 0.75 | 3.75 | 0.075 | 0.5 | 0.375 / 1.875 |
 | Gemini 2.5 Flash-Lite | 0.10 | 0.40 | 0.01 | 1.0 | 0.05 / 0.20 |
 
 *Gemini 3.8 Flash is listed as promotional through 2026-12-31. Context: 1,048,576 tokens.*
+
+**Caching interpretation (2026-12-20):** [Google context caching documentation](https://aistudio.google.com/docs/caching#implicit-caching) distinguishes implicit caching, with no storage fees, from explicit caching with storage fees. The engine models implicit caching only, uses conservative shared-prefix floors of 2,048 tokens for Gemini 2.5 and 4,096 for Gemini 3/4, and does not price explicit cache objects or their TTL. Google 4 supports implicit caching only. The assumed hit rate is not a guarantee. Historical saved report totals are not recalculated.
 
 ### Mistral AI (verified 2026-12-18)
 

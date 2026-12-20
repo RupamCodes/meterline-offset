@@ -348,7 +348,7 @@ export function ReportClient({ report }: ReportClientProps) {
               <div><dt className="text-ink-faint">Routing share (real-time cohort):</dt><dd className="font-mono text-ink">50%</dd></div>
               <div><dt className="text-ink-faint">Batch rates:</dt><dd className="font-mono text-ink">Published provider rates only (no cache stacking)</dd></div>
               <div><dt className="text-ink-faint">DeepSeek peak blend:</dt><dd className="font-mono text-ink">35h peak / 168h week (uniform assumption)</dd></div>
-              <div><dt className="text-ink-faint">Anthropic cache minimum:</dt><dd className="font-mono text-ink">512 tokens (repeated prefix length)</dd></div>
+              <div><dt className="text-ink-faint">Cache eligibility:</dt><dd className="font-mono text-ink">Model-specific prefix minimums; estimate only. Explicit Google cache storage fees are not modeled.</dd></div>
               <div><dt className="text-ink-faint">Meterline discount:</dt><dd className="font-mono text-ink">20% on optimized spend (committed capacity simulation)</dd></div>
               <div><dt className="text-ink-faint">Pricing catalog:</dt><dd className="font-mono text-ink">v{report.catalog_version}, verified {report.catalog_verified_at}</dd></div>
               <div><dt className="text-ink-faint">Unknown prices:</dt><dd className="font-mono text-ink">Returned as null — no fictional savings claimed</dd></div>

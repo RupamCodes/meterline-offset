@@ -548,3 +548,36 @@ describe("16 · breakdown components are non-negative when a feature is applied"
     expect(res.savingsBreakdown.model).toBeGreaterThanOrEqual(0);
   });
 });
+
+
+describe("simulated workload audit", () => {
+  it("reconciles the supplied baseline examples against catalog rates", () => {
+    const cases = [
+      ["gpt-4o", 18000, 2000, 350, 153],
+      ["claude-sonnet-5-5", 4500, 1500, 600, 40.5],
+      ["claude-opus-5-5", 85000, 2400, 550, 1751],
+      ["gpt-5.2", 120000, 4500, 800, 2289],
+      ["gpt-5.1", 3000000, 1800, 180, 12150],
+      ["claude-sonnet-5-5", 250000, 8000, 1200, 7000],
+      ["gemini-4-carbon", 60000, 5000, 600, 1920],
+    ] as const;
+    for (const [model, requests, input, output, expected] of cases) {
+      const m = modelById(model)!;
+      const line = mkLine({ provider: m.provider, model, monthlyRequests: requests, inputTokensPerRequest: input, outputTokensPerRequest: output });
+      expect(lineCostOnModel(m, line, { cache: false, batch: false })).toBeCloseTo(expected, 8);
+    }
+  });
+
+  it("does not discount a Gemini 2.5 prefix below the implicit cache floor", () => {
+    const m = modelById("gemini-2.5-flash-lite")!;
+    const line = mkLine({ provider: "google", model: m.modelId, monthlyRequests: 1000, inputTokensPerRequest: 2000, outputTokensPerRequest: 500, repeatedInputPrefixPct: 100 });
+    expect(lineCostOnModel(m, line, { cache: true, batch: false })).toBeCloseTo(0.4, 9);
+  });
+
+  it("prices documented Gemini implicit-cache hits without explicit storage fees", () => {
+    const m = modelById("gemini-2.5-flash-lite")!;
+    const line = mkLine({ provider: "google", model: m.modelId, monthlyRequests: 1000, inputTokensPerRequest: 3000, outputTokensPerRequest: 500, repeatedInputPrefixPct: 100 });
+    // 3000 * (0.6 * 0.01 + 0.4 * 0.1) + 500 * 0.4, across 1000 calls.
+    expect(lineCostOnModel(m, line, { cache: true, batch: false })).toBeCloseTo(0.338, 9);
+  });
+});

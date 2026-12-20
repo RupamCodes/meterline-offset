@@ -64,4 +64,22 @@ This prompt was developed iteratively with AI assistance:
 - Frontend UI for displaying provenance badges (explicit/inferred/unknown) implemented by AI
 - Test cases for regression validation (invented providers/models, blank numbers, out-of-range values) written by AI
 
-The prompt enforces strict extraction-only behavior: no calculation, no recommendation, no invention. Invalid or incomplete extractions are returned for user review rather than discarded.
+The prompt enforces strict extraction-only behavior: no calculation, no recommendation, no invention. Valid extractions are returned for user review; invalid or incomplete required rows produce explicit errors.
+
+## December 20 simulated validation follow-up
+
+The deployed intake returned an invalid model identifier, `GPT-4o RAG Q&A`,
+and suppressed all rows. The system prompt now inserts the following text
+after the provider list, using the live catalog's provider/model IDs:
+
+```prompt
+For model, use ONLY a canonical model ID billed by the selected provider. Never append workload/task descriptions, invent a version, or substitute a different provider/model. Use null if the described model cannot be matched confidently.
+VALID MODEL IDs BY BILLING PROVIDER:
+<PROVIDER_IDS.map(provider => provider + ": " + PROVIDER_MODELS[provider].join(", ")).join("\n")>
+```
+
+The placeholder above is rendered deterministically by `src/lib/ai/groq.ts`
+at runtime from the catalog. Same-provider, exact display-name aliases are
+normalized before strict row validation; ambiguous or invented model IDs
+are still rejected. Valid complete rows survive another row's error; the
+editor requires user confirmation. Missing required fields are not guessed.

@@ -314,3 +314,13 @@ Verification (2026-12-19):
 - Push pending commits from an authenticated local terminal and verify green GitHub Actions CI on `main`.
 - Complete 3 real customer interviews (never fabricated) and record/upload the 2–3 minute demo video using `docs/DEMO_VIDEO_SCRIPT.md`.
 - Run final live reachability, Resend non-owner inbox test, Groq key rotation check, and Lighthouse mobile audit before submitting the Credex Google Form.
+
+### December 20 follow-up — AI-assisted simulated validation
+
+- Independently inspected the live landing page and tested one two-workload AI extraction; reproduced stale shipped-feature copy and an invalid model identifier causing no rows to appear.
+- In an isolated clone of the project, corrected landing and privacy copy, constrained the prompt to catalog model IDs, added exact provider-scoped alias normalization and preserved independently valid rows when another row fails. Kept manual review and strict validation.
+- Corrected Google implicit-cache eligibility using the provider's documented token floors; clarified that explicit cache storage charges are not modeled. Added five regression tests, including all seven synthetic baseline arithmetic checks and two Gemini cache examples.
+- Recorded evidence and limitations in `AI_CUSTOMER_VALIDATION.md`. These were AI-assisted simulations, not human customer interviews; no customer research was invented.
+- No expenditure, production changes, credential changes or rate-limit changes. Working-copy commit awaits fast-forward integration into the original repository. Actual added session duration was not timed; no hours invented.
+
+- Follow-up quality gates in isolated clone: 168/168 tests, typecheck pass, ESLint 0 errors/9 existing warnings, and Next.js production build pass.

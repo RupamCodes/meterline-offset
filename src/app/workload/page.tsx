@@ -192,8 +192,9 @@ export default function WorkloadPage() {
         </h1>
         <p className="max-w-2xl text-[15px] leading-relaxed text-ink-soft">
           One line per distinct workload — provider, model, volume, tokens, and how
-          cache- or batch-friendly it is. Your draft is kept in this browser only and
-          saved with a versioned format, so it survives reloads and never ships anywhere.
+          cache- or batch-friendly it is. Manual drafts are stored in this browser, so
+          they can survive reloads. Optional AI intake sends your description to Groq;
+          creating a shared report or submitting contact details sends data to our server.
         </p>
       </div>
 

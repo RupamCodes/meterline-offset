@@ -98,6 +98,30 @@ describe("AI validation - strict extraction", () => {
       expect(isLineComplete(result.validLines[0]!)).toBe(true);
     });
 
+    it("normalizes exact display names within the verified billing provider", () => {
+      const result = validateAiExtraction({ workloads: [
+        createLine({ model: " GPT-5.2 " }),
+        createLine({ provider: "anthropic", model: "Claude Sonnet 5.5" }),
+        createLine({ provider: "anthropic", model: "Opus 5.5" }),
+      ] });
+      expect(result.errors).toEqual([]);
+      expect(result.validLines.map((line) => line.model)).toEqual([
+        "gpt-5.2", "claude-sonnet-5-5", "claude-opus-5-5",
+      ]);
+    });
+
+    it("preserves valid rows while rejecting invented or wrong-provider IDs", () => {
+      const result = validateAiExtraction({ workloads: [
+        createLine({ model: "GPT-4o RAG Q&A" }),
+        createLine({ provider: "anthropic", model: "Claude Sonnet 5.5" }),
+        createLine({ provider: "openai", model: "Opus 5.5" }),
+        createLine({ provider: "anthropic", model: "claude-3-sonnet-5.5" }),
+      ] });
+      expect(result.validLines).toHaveLength(1);
+      expect(result.validLines[0]?.model).toBe("claude-sonnet-5-5");
+      expect(result.errors).toHaveLength(3);
+    });
+
     it("rejects invented provider", () => {
       const input = {
         workloads: [

@@ -5,6 +5,7 @@
  * Now uses strict Zod validation with provenance tracking.
  */
 import { createHmac } from "crypto";
+import { PROVIDER_IDS, PROVIDER_MODELS } from "@/domain/pricing";
 import { validateAiExtraction, type AiExtractedLine } from "./validation";
 
 export interface GroqConfig {
@@ -180,6 +181,10 @@ RULES:
 7. If the input is ambiguous or incomplete, return what you can with appropriate source flags.
 
 VALID PROVIDERS: "openai", "anthropic", "google", "mistral", "deepseek", "groq", "together"
+
+For model, use ONLY a canonical model ID billed by the selected provider. Never append workload/task descriptions, invent a version, or substitute a different provider/model. Use null if the described model cannot be matched confidently.
+VALID MODEL IDs BY BILLING PROVIDER:
+${PROVIDER_IDS.map((provider) => `${provider}: ${PROVIDER_MODELS[provider].join(", ")}`).join("\n")}
 
 VALID TASK TYPES: "chat", "classification_extraction", "summarisation", "code_generation", "rag_qa", "agentic_multi_step"
 

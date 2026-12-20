@@ -31,6 +31,11 @@ export function AssumptionsPanel({ payload }: { payload: ResultsPayload }) {
               percentage is never treated as a hit rate.
             </li>
             <li>
+              Google cache estimates assume implicit caching (no storage fees).
+              Explicit cache objects and their storage charges are not modeled.
+              Shared-prefix eligibility uses conservative documented token floors.
+            </li>
+            <li>
               Routing share: <strong>{ENGINE.routingSharePct}%</strong> of real-time
               requests routed to the cheaper eligible model (a fixed reference value, not
               inferred from your data).

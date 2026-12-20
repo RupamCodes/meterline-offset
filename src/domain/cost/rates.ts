@@ -4,7 +4,7 @@
  * All prices come from the verified catalog. Every function returns null when a
  * required price or eligibility condition cannot be verified, so callers never
  * invent fictional savings. Context thresholds, peak pricing, batch rates,
- * cache eligibility (including minimums), read/write costs, and storage charges
+ * cache eligibility (including minimums) and read/write costs
  * are resolved here.
  */
 
@@ -59,6 +59,12 @@ export const CACHE_MIN_PROMPT_TOKENS: Record<string, number> = {
 
 /** Resolve the cache minimum for a model. Returns 0 if no minimum is documented. */
 export function cacheMinTokens(model: ModelPricing): number {
+  // Conservative implicit-cache shared-prefix floors; no explicit storage
+  // objects are modeled. Google context-caching docs, checked 2026-12-20.
+  if (model.provider === "google") {
+    if (model.modelId.startsWith("gemini-2.5")) return 2048;
+    if (model.modelId.startsWith("gemini-3") || model.modelId.startsWith("gemini-4")) return 4096;
+  }
   const family = model.family.toLowerCase();
   for (const [prefix, min] of Object.entries(CACHE_MIN_PROMPT_TOKENS)) {
     if (family.startsWith(prefix)) return min;

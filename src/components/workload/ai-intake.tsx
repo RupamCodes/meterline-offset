@@ -76,16 +76,16 @@ export function AiIntake({ onExtracted, disabled }: AiIntakeProps) {
 
       const data = await response.json();
 
-      if (!response.ok) {
-        throw new Error(data.error || data.errors?.[0] || "Extraction failed");
+      if (!response.ok && !(response.status === 422 && Array.isArray(data.workloads) && data.workloads.length > 0)) {
+        throw new Error(data.error || (Array.isArray(data.errors) ? data.errors.join("; ") : "") || "Extraction failed");
       }
 
       // API now returns { workloads, errors, warnings, meta }
       // workloads have full provenance info; errors are for invalid lines
       // warnings are for fields that need user verification
       if (data.errors && data.errors.length > 0) {
-        setResult(data); // Show partial results with errors
-        setError(data.errors.join("; "));
+        setResult(data); // Show validated rows and skipped-row errors together.
+        setError(null);
       } else {
         setResult(data);
         setError(null);
@@ -122,7 +122,8 @@ export function AiIntake({ onExtracted, disabled }: AiIntakeProps) {
         </div>
         <p className="text-[13px] leading-relaxed text-ink-soft">
           Describe your workload in plain English. The AI will extract structured workload lines
-          for you to review and confirm before analysis.
+          for you to review and confirm before analysis. Your description is sent to Groq
+          for extraction; avoid including secrets or confidential content.
         </p>
 
         <Field
@@ -213,7 +214,7 @@ export function AiIntake({ onExtracted, disabled }: AiIntakeProps) {
 
             {(result.errors && result.errors.length > 0) && (
               <div className="rounded-lg border border-amber/30 bg-amber-tint px-3 py-2 text-[12px] text-amber">
-                <p className="font-medium">Some fields could not be determined:</p>
+                <p className="font-medium">Some rows could not be imported; add them manually:</p>
                 <ul className="mt-1 list-inside list-disc text-[11px]">
                   {result.errors.map((e, i) => (
                     <li key={i}>{e}</li>
@@ -222,13 +223,14 @@ export function AiIntake({ onExtracted, disabled }: AiIntakeProps) {
               </div>
             )}
 
-            <div className="flex items-center gap-2 pt-2">
+            <p className="text-[12px] text-ink-soft">Using these rows replaces the current draft. Review and complete them in the editor before analyzing.</p>
+            <div className="flex flex-wrap items-center gap-2 pt-2">
               <button
                 type="button"
                 onClick={handleConfirm}
                 className="rounded-md bg-teal px-4 py-2 text-[14px] font-semibold text-white shadow-sm transition-colors hover:bg-teal-deep"
               >
-                Confirm and analyze {result.workloads.length} workload(s)
+                Use {result.workloads.length} workload(s) in editor
               </button>
               <button
                 type="button"

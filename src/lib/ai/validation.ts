@@ -5,7 +5,7 @@
  */
 
 import { z } from "zod";
-import { PROVIDER_IDS, PROVIDER_MODELS, type ProviderId } from "@/domain/pricing";
+import { PROVIDER_IDS, PROVIDER_MODELS, modelsForProvider, type ProviderId } from "@/domain/pricing";
 import { TASK_TYPES, QUALITY_REQUIREMENTS } from "@/domain/workload/schema";
 
 // Canonical valid values from the catalog
@@ -84,13 +84,31 @@ export interface ValidationResult {
   warnings: string[];
 }
 
+/** Resolve only exact, provider-scoped catalog names; never fuzzy-match a model. */
+function normalizeCatalogModel(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const row = raw as Record<string, unknown>;
+  const provider = z.enum(VALID_PROVIDERS).safeParse(row.provider);
+  if (!provider.success || typeof row.model !== "string") return raw;
+  const name = row.model.trim().toLowerCase();
+  const matches = modelsForProvider(provider.data).filter((m) => {
+    const names = [m.modelId, m.displayName];
+    // Common provider-qualified and unqualified display names.
+    if (provider.data === "anthropic") names.push(m.displayName.replace(/^Claude /, ""));
+    return names.some((alias) => alias.toLowerCase() === name);
+  });
+  return matches.length === 1 ? { ...row, model: matches[0]!.modelId } : raw;
+}
+
 /**
  * Validate AI extraction response with strict rules.
  * Returns valid lines (with null for unknown fields) and errors.
  * Does NOT silently default unknown values.
  */
 export function validateAiExtraction(raw: unknown): ValidationResult {
-  const result = aiExtractionResponseSchema.safeParse(raw);
+  // Validate the envelope and limit before looking at individual rows.
+  // One malformed row must not discard unrelated, independently valid rows.
+  const result = z.object({ workloads: z.array(z.unknown()).max(20, "Too many workloads") }).safeParse(raw);
   const errors: string[] = [];
   const warnings: string[] = [];
   const validLines: AiExtractedLine[] = [];
@@ -104,8 +122,15 @@ export function validateAiExtraction(raw: unknown): ValidationResult {
 
   const workloads = result.data.workloads;
   for (let i = 0; i < workloads.length; i++) {
-    const line = workloads[i];
-    if (!line) continue;
+    const row = normalizeCatalogModel(workloads[i]);
+    const parsed = aiExtractedLineSchema.safeParse(row);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        errors.push(`workloads.${i}.${issue.path.join(".")}: ${issue.message}`);
+      }
+      continue;
+    }
+    const line = parsed.data;
 
     const lineErrors: string[] = [];
     const lineWarnings: string[] = [];
@@ -167,9 +192,8 @@ export function validateAiExtraction(raw: unknown): ValidationResult {
       warnings.push(...lineWarnings);
     } else {
       errors.push(...lineErrors);
-      // Still include the line with nulls for review, but marked invalid
-      // Actually, per requirements, return valid incomplete extractions for user review
-      // but keep invalid ones separate
+      // Incomplete required fields stay out of the accepted rows.
+      // The user can supply them manually without guessing values.
     }
   }
 
