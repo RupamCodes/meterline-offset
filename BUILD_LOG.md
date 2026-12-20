@@ -286,3 +286,31 @@ Verification (2026-12-19):
 - Live Groq AI extraction (`POST /api/intake`): **HTTP 200** (`openai` / `gpt-5.2` / `good_enough`, 0 errors, schema unchanged)
 - Live report + OG image + concurrent leads: `POST /api/reports` **201**, `GET /report/:id/opengraph-image` **200** (`image/png`, 37,422 bytes), concurrent `POST /api/leads` **`[201, 409]`** (`emailStatus: "skipped_unconfigured"`), `GET /report/:id` **200** (no email/company/PII, `og:image=true`)
 - Browser verification (`1440px` desktop & `390px` mobile): `/`, `/report/[id]`, `/results`, and `/workload` loaded with 0 console errors; 3 visual/math defects caught on `/report/[id]` and fixed above.
+
+---
+
+## Day 4 — 2026-12-20
+
+**Hours worked:** ~0.5 h (Phase 6 audit & verification session; no external session timer)
+
+**Shipped today:**
+- Completed full audit of all 13 root Markdown files against the original `Web Dev Assignment 2026 Credex.pdf` brief: verified `README.md` internal links/screenshots (all resolve), `RETRO.md` per-answer word counts (196 / 169 / 173 / 174 / 161 words — all inside 150–400), `GTM.md` (492 words), `UNIT_ECONOMICS.md` (577 words), and `METRICS.md` (411 words).
+- Fixed two off-by-one word-count labels in `LANDING_COPY.md` (Hero: 6 → 7 words, ≤10; Subheadline: 22 → 23 words, ≤25).
+- Re-ran automated quality gates locally on checkpoint `6521138`: `pnpm test` (**163/163 passed** across 11 files in 382ms), `pnpm typecheck` (**pass**), and `pnpm lint` (**0 errors, 9 pre-existing warnings**).
+- Re-verified tracked files and git history for hardcoded secrets: clean (`.env.example` placeholder `re_your_resend_api_key` only; `.env*` gitignored).
+- Updated `docs/SUBMISSION_CHECKLIST.md` to reflect accurate December 20, 2026 status across automated, partially verified, and pending manual requirements.
+- Confirmed `docs/DEMO_VIDEO_SCRIPT.md` is ready to record with shot-by-shot narration and macOS recording workflow.
+
+**Learned:**
+- Catching small factual mismatches (like `LANDING_COPY.md` stating 6/22 words instead of 7/23) during a scripted audit prevents unnecessary friction during automated first-pass checks.
+- Local macOS sandbox shells isolate `osxkeychain` (`fatal: failed to get: -50`) and block outbound requests to `fonts.googleapis.com` and `meterline-offset.vercel.app`, so final push, GitHub Actions verification, `next build` with Google Fonts, and live deployed flow checks require an authenticated user terminal/browser outside the sandbox.
+
+**Stuck on:**
+- **GitHub push & Actions CI:** Remote `origin/main` is still at `c86d07e`; local commits `5995957`, `6521138`, and today's docs commit could not be pushed from this environment (`osxkeychain` error `-50`; `gh` CLI unauthenticated).
+- **Live Vercel & email checks:** `meterline-offset.vercel.app` is blocked by sandbox URL policy, and local `vercel` CLI is logged out.
+- **External manual deliverables:** 0 of 3 real customer interviews completed (`CUSTOMER_CONVERSATIONS.md`), demo video not yet recorded/uploaded, Groq key rotation/revocation & Vercel env sync unverified.
+
+**Tomorrow:**
+- Push pending commits from an authenticated local terminal and verify green GitHub Actions CI on `main`.
+- Complete 3 real customer interviews (never fabricated) and record/upload the 2–3 minute demo video using `docs/DEMO_VIDEO_SCRIPT.md`.
+- Run final live reachability, Resend non-owner inbox test, Groq key rotation check, and Lighthouse mobile audit before submitting the Credex Google Form.

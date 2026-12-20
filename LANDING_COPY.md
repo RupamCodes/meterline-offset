@@ -1,10 +1,10 @@
 # Landing Copy — Offset by Meterline
 
-## Hero Headline (6 words)
+## Hero Headline (7 words)
 
 Find the waste in your LLM bill.
 
-## Subheadline (22 words)
+## Subheadline (23 words)
 
 Describe your LLM workloads in plain English or manually, price them against verified catalogs, and uncover real savings without guessing or signing up.
 
