@@ -1,6 +1,6 @@
 # Tests — Offset by Meterline
 
-## Test Suite Summary (Phase 4D)
+## Test Suite Summary (final, re-verified 2026-12-21)
 
 | File | Tests | Status |
 | --- | --- | --- |
@@ -8,15 +8,15 @@
 | `src/domain/pricing/catalog.test.ts` | 13 | ✓ passed |
 | `src/domain/workload/persistence.test.ts` | 19 | ✓ passed |
 | `src/domain/workload/drafts.test.ts` | 16 | ✓ passed |
-| `src/domain/cost/engine.test.ts` | 32 | ✓ passed |
-| `src/lib/ai/validation.test.ts` | 13 | ✓ passed |
+| `src/domain/cost/engine.test.ts` | 35 | ✓ passed |
+| `src/lib/ai/validation.test.ts` | 15 | ✓ passed |
 | `src/lib/rate-limit.test.ts` | 16 | ✓ passed |
 | `src/domain/cost/engine.defects.test.ts` | 3 | ✓ passed |
 | `src/domain/cost/engine.edge.test.ts` | 5 | ✓ passed |
 | `src/app/api/routes.regression.test.ts` | 13 | ✓ passed |
 | `src/app/api/phase4b.regression.test.ts` | 10 | ✓ passed |
 
-Total: **163 tests passing** across 11 files
+Total: **168 tests passing** across 11 files. *(Earlier "163" figures in this file and `docs/EVIDENCE.md` predate commit `d67e776`, which added 5 AI-intake regression tests — 3 to `engine.test.ts` and 2 to `ai/validation.test.ts` — and is now the tracked total.)*
 
 ## Test Categories
 
@@ -292,3 +292,7 @@ Total automated tests: **163 passed across 11 files** (`pnpm test` → 163/163 �
 ### December 20 — simulated validation follow-up
 
 In the isolated validation clone: 168/168 tests across 11 files pass, typecheck passes and ESLint has zero errors (nine pre-existing warnings). Five additions cover canonical display aliases; independent complete-row retention with wrong-provider/invented-ID rejection; all seven independently calculated sample baseline costs; below-minimum Gemini implicit cache; and qualifying Gemini implicit cache cost. The deployed pre-fix intake failure and outstanding verification boundary are documented in `AI_CUSTOMER_VALIDATION.md`.
+
+### December 21 — tracked-suite reconciliation
+
+Those five regression tests were merged into `main` at commit `d67e776` (fix: validate simulated intake findings and clarify cache assumptions), so the **tracked** suite in this repository now totals **168 tests across 11 files** — no longer "in the isolated clone" only. `pnpm test` re-run 2026-12-21: 168/168 passing (360 ms), `pnpm typecheck` pass, `pnpm lint` 0 errors / 9 pre-existing warnings, `pnpm build` pass. The "163" figures in this file's Phase 4D table (line 267) and `docs/EVIDENCE.md` are the Dec 19 snapshot and remain valid as of that date; the running total is 168.

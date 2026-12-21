@@ -9,7 +9,9 @@ Offset is a free LLM cost-intelligence web app built for engineering leads and f
 - **Production URL:** <https://meterline-offset.vercel.app>
 - **GitHub Repository:** <https://github.com/RupamCodes/meterline-offset>
 - **GitHub Actions CI:** `.github/workflows/ci.yml` (runs `pnpm lint`, `pnpm typecheck`, `pnpm test` on every push to `main`)
-- **Demo Video:** _Pending recording — script and workflow ready in [`docs/DEMO_VIDEO_SCRIPT.md`](docs/DEMO_VIDEO_SCRIPT.md)_
+- **Demo Video:** <https://youtu.be/BVFNXixrd5c> *(2:15–2:45 walkthrough; shot-by-shot script in [`docs/DEMO_VIDEO_SCRIPT.md`](docs/DEMO_VIDEO_SCRIPT.md))*
+
+> **Demo narration disclosure:** The demo video's voiceover is AI-generated (synthetic macOS `say` text-to-speech), not a human recording. Meterline is a fictional product; any 20% committed-capacity discount shown in the video is hypothetical.
 - **Full Evidence Index:** [`docs/EVIDENCE.md`](docs/EVIDENCE.md) · **Submission Checklist:** [`docs/SUBMISSION_CHECKLIST.md`](docs/SUBMISSION_CHECKLIST.md)
 
 ## Screenshots
@@ -56,11 +58,11 @@ App runs at <http://localhost:3000>.
 
 Push to `main` (connected to Vercel project `rupams-projects-57496701/meterline-offset`), apply SQL migrations in `supabase/migrations/` to your Supabase project, and configure the environment variables above in **Vercel → Settings → Environment Variables (Production)**.
 
-## Verified Quality Gates (2026-12-19)
+## Verified Quality Gates (re-verified 2026-12-21)
 
 | Check | Result |
 | --- | --- |
-| Unit & Regression Tests | 163/163 passing across 11 files (`pnpm test`) |
+| Unit & Regression Tests | 168/168 passing across 11 files (`pnpm test`) |
 | TypeScript (strict) | Pass (`pnpm typecheck`) |
 | ESLint | Pass — 0 errors, 9 pre-existing warnings (`pnpm lint`) |
 | Next.js Production Build | Pass (`pnpm build`) |
@@ -79,4 +81,4 @@ Push to `main` (connected to Vercel project `rupams-projects-57496701/meterline-
 | `pnpm build` | Production build |
 | `pnpm typecheck` | TypeScript strict mode check |
 | `pnpm lint` | ESLint (React + TypeScript rules) |
-| `pnpm test` | Vitest unit and regression tests (163 tests across 11 files) |
+| `pnpm test` | Vitest unit and regression tests (168 tests across 11 files) |

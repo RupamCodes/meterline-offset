@@ -324,3 +324,26 @@ Verification (2026-12-19):
 - No expenditure, production changes, credential changes or rate-limit changes. Working-copy commit awaits fast-forward integration into the original repository. Actual added session duration was not timed; no hours invented.
 
 - Follow-up quality gates in isolated clone: 168/168 tests, typecheck pass, ESLint 0 errors/9 existing warnings, and Next.js production build pass.
+
+---
+
+## Day 5 — 2026-12-21 (Submission finalization)
+
+**Hours worked:** _[to be filled by Rupam]_
+
+**Shipped today:**
+- **Demo video delivered:** Recorded the walkthrough from `docs/DEMO_VIDEO_SCRIPT.md` (production assets in `~/meterline-demo-production/`, kept out of this repo per the "app source must stay clean" rule) and uploaded to YouTube as an unlisted video: <https://youtu.be/BVFNXixrd5c>. Added the URL to `README.md` alongside a disclosure that the voiceover is AI-generated (synthetic macOS `say` narration), consistent with the demo production constraints.
+- **`DEVLOG.md` added at repo root:** commit-derived day-by-day development log (2026-12-17 → 2026-12-21) built strictly from `git log` hashes and messages; no invented dates or work.
+- **Submission checklist re-verified** (`docs/SUBMISSION_CHECKLIST.md`): updated stale "awaiting push" status (local and `origin/main` were already in sync at `d67e776`), marked the demo video item complete in the repo, and re-recorded which items remain manual (customer interviews, Groq key rotation/revocation, Vercel production email env + non-owner inbox test).
+- **Quality gates re-run on the final tree** (results recorded in the commit message and checklist): `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`.
+
+**Learned:**
+- Keeping the demo production toolchain outside the app repo (separate directory, symlinks to shared `node_modules`) makes it trivial to prove the submission tree only contains the deliverable itself.
+
+**Stuck on:**
+- 0 of 3 real customer interviews completed (`CUSTOMER_CONVERSATIONS.md`) — requires actual human conversations; per the assignment, invented interviews are a disqualifier, so this is reported honestly as incomplete rather than filled in.
+- Groq key rotation/revocation, Vercel production env-var sync for `RESEND_API_KEY`/`EMAIL_FROM`/`APP_URL`, and the non-owner inbox receipt test all require dashboard/owner access that this environment does not have.
+
+**Tomorrow:**
+- Deadline day: from an authenticated terminal, confirm green GitHub Actions on the final `main`, re-run live Lighthouse mobile on the deployed URL, and complete any remaining manual verification before submitting the Credex Google Form.
+

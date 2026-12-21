@@ -31,31 +31,33 @@ Organized index of screenshots, performance evidence, and automated test results
 
 *(Scores recorded in `TESTS.md` / `README.md` during Phase 4D. Re-run against the final deployed URL right before submitting the Google Form.)*
 
-## 3. Automated Verification (Re-verified 2026-12-19)
+## 3. Automated Verification (Re-verified 2026-12-21)
 
 | Command | Result | Notes |
 | --- | --- | --- |
-| `pnpm test` | **163/163 passed** across 11 files | Duration ~400ms; includes cost engine, AI validation, rate-limit, and API regression suites |
+| `pnpm test` | **168/168 passed** across 11 files | Duration ~360 ms; includes cost engine, AI validation, rate-limit, and API regression suites |
 | `pnpm typecheck` | **Pass** | `tsc --noEmit`, strict mode |
 | `pnpm lint` | **Pass** | 0 errors, 9 pre-existing unused-var warnings |
-| `pnpm build` | **Blocked by sandbox** | Turbopack CSS worker cannot bind a local port (`Operation not permitted (os error 1)`); no code changes were made in Phase 5. Previously passed in Phase 4B/4D. |
+| `pnpm build` | **Pass** (2026-12-21) | Turbopack, all 9 routes compiled; the earlier Phase-5 "blocked by sandbox" note (Turbopack CSS worker / Google-Fonts fetch) did not recur on the Dec 21 re-run. |
 
 ### Exact Per-File Test Breakdown (`vitest run`)
 
 | Test File | Tests | Status |
 | --- | --- | --- |
-| `src/domain/cost/engine.test.ts` | 32 | Passed |
+| `src/domain/cost/engine.test.ts` | 35 | Passed |
 | `src/domain/workload/schema.test.ts` | 23 | Passed |
 | `src/domain/workload/persistence.test.ts` | 19 | Passed |
 | `src/domain/workload/drafts.test.ts` | 16 | Passed |
 | `src/lib/rate-limit.test.ts` | 16 | Passed |
 | `src/domain/pricing/catalog.test.ts` | 13 | Passed |
-| `src/lib/ai/validation.test.ts` | 13 | Passed |
+| `src/lib/ai/validation.test.ts` | 15 | Passed |
 | `src/app/api/routes.regression.test.ts` | 13 | Passed |
 | `src/app/api/phase4b.regression.test.ts` | 10 | Passed |
 | `src/domain/cost/engine.edge.test.ts` | 5 | Passed |
 | `src/domain/cost/engine.defects.test.ts` | 3 | Passed |
-| **Total** | **163** | **All passed** |
+| **Total** | **168** | **All passed** |
+
+> **Reconciliation (2026-12-21):** The earlier "163" snapshot is from 2026-12-19. Commit `d67e776` (2026-12-20) added 5 AI-intake regression tests — 3 to `engine.test.ts` (32→35) and 2 to `ai/validation.test.ts` (13→15) — bringing the tracked total to 168.
 
 ## 4. Security & Email Verification Status (2026-12-19)
 
